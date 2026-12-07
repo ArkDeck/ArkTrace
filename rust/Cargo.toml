@@ -18,7 +18,7 @@ sha2 = "=0.11.1"
 libc = "=0.2.191"
 rusqlite = { version = "=0.41.1", default-features = false, features = ["bundled", "hooks", "limits"] }
 unicode-normalization = "=0.1.26"
-windows-sys = "=0.61.2"
+windows-sys = "=0.101.0"
 arktrace-contract = { path = "crates/arktrace-contract" }
 arktrace-platform = { path = "crates/arktrace-platform" }
 arktrace-engine = { path = "crates/arktrace-engine" }
