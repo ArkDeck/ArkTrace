@@ -13,7 +13,6 @@ final class ArkTraceWindowRouter {
     var onShowMainWindow: (() -> Void)?
     var onOpenCapture: (() -> Void)?
     var onOpenSettings: ((SettingsPane) -> Void)?
-    var onOpenShortcuts: (() -> Void)?
     var onPresentOpenPanel: (() -> Void)?
 
     func showMainWindow() {
@@ -26,10 +25,6 @@ final class ArkTraceWindowRouter {
 
     func openSettings(pane: SettingsPane = .cache) {
         onOpenSettings?(pane)
-    }
-
-    func openShortcuts() {
-        onOpenShortcuts?()
     }
 
     func presentOpenPanel() {

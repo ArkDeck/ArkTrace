@@ -311,42 +311,24 @@ package struct CLIApplication: Sendable {
                 }
             }
             return 0
-        } catch let error as ArkTraceError {
-            let emitted = emit(
-                error: error,
-                arguments: arguments,
-                invocation: invocation,
-                machineHint: machineHint,
-                machineTool: machineTool,
-                machineStdoutCommitAttempted: machineStdoutCommitAttempted,
-                committedOutputBytes: committedStderrBytes,
-                writer: writer
-            )
-            return CLIExitStatus.status(for: emitted)
-        } catch is CancellationError {
-            let error = ArkTraceError(
-                code: .cancelled,
-                stage: .request,
-                message: "CLI operation was cancelled",
-                retryable: true
-            )
-            let emitted = emit(
-                error: error,
-                arguments: arguments,
-                invocation: invocation,
-                machineHint: machineHint,
-                machineTool: machineTool,
-                machineStdoutCommitAttempted: machineStdoutCommitAttempted,
-                committedOutputBytes: committedStderrBytes,
-                writer: writer
-            )
-            return CLIExitStatus.status(for: emitted)
         } catch {
-            let typed = ArkTraceError(
-                code: .internalError,
-                stage: .request,
-                message: "CLI operation failed internally"
-            )
+            let typed: ArkTraceError
+            if let arkError = error as? ArkTraceError {
+                typed = arkError
+            } else if error is CancellationError {
+                typed = ArkTraceError(
+                    code: .cancelled,
+                    stage: .request,
+                    message: "CLI operation was cancelled",
+                    retryable: true
+                )
+            } else {
+                typed = ArkTraceError(
+                    code: .internalError,
+                    stage: .request,
+                    message: "CLI operation failed internally"
+                )
+            }
             let emitted = emit(
                 error: typed,
                 arguments: arguments,

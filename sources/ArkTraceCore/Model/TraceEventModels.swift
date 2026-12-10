@@ -75,14 +75,14 @@ package struct CpuSlice: Hashable, Codable, Sendable {
         try container.encode(key, forKey: .key)
         try container.encode(range, forKey: .range)
         try container.encode(cpu, forKey: .cpu)
-        try container.encodeOptional(threadKey, forKey: .threadKey)
-        try container.encodeOptional(processKey, forKey: .processKey)
-        try container.encodeOptional(tid, forKey: .tid)
-        try container.encodeOptional(pid, forKey: .pid)
-        try container.encodeOptional(threadName, forKey: .threadName)
-        try container.encodeOptional(processName, forKey: .processName)
-        try container.encodeOptional(endState, forKey: .endState)
-        try container.encodeOptional(priority, forKey: .priority)
+        try container.encodeNullable(threadKey, forKey: .threadKey)
+        try container.encodeNullable(processKey, forKey: .processKey)
+        try container.encodeNullable(tid, forKey: .tid)
+        try container.encodeNullable(pid, forKey: .pid)
+        try container.encodeNullable(threadName, forKey: .threadName)
+        try container.encodeNullable(processName, forKey: .processName)
+        try container.encodeNullable(endState, forKey: .endState)
+        try container.encodeNullable(priority, forKey: .priority)
         try container.encode(isOpenEnded, forKey: .isOpenEnded)
     }
 
@@ -156,14 +156,14 @@ package struct ThreadStateInterval: Hashable, Codable, Sendable {
         try container.encode(key, forKey: .key)
         try container.encode(range, forKey: .range)
         try container.encode(threadKey, forKey: .threadKey)
-        try container.encodeOptional(processKey, forKey: .processKey)
+        try container.encodeNullable(processKey, forKey: .processKey)
         try container.encode(state, forKey: .state)
-        try container.encodeOptional(normalizedState, forKey: .normalizedState)
-        try container.encodeOptional(cpu, forKey: .cpu)
-        try container.encodeOptional(tid, forKey: .tid)
-        try container.encodeOptional(pid, forKey: .pid)
-        try container.encodeOptional(processName, forKey: .processName)
-        try container.encodeOptional(threadName, forKey: .threadName)
+        try container.encodeNullable(normalizedState, forKey: .normalizedState)
+        try container.encodeNullable(cpu, forKey: .cpu)
+        try container.encodeNullable(tid, forKey: .tid)
+        try container.encodeNullable(pid, forKey: .pid)
+        try container.encodeNullable(processName, forKey: .processName)
+        try container.encodeNullable(threadName, forKey: .threadName)
         try container.encode(isOpenEnded, forKey: .isOpenEnded)
     }
 
@@ -304,16 +304,16 @@ package struct TraceSlice: Hashable, Codable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(key, forKey: .key)
         try container.encode(range, forKey: .range)
-        try container.encodeOptional(threadKey, forKey: .threadKey)
-        try container.encodeOptional(processKey, forKey: .processKey)
-        try container.encodeOptional(pid, forKey: .pid)
-        try container.encodeOptional(tid, forKey: .tid)
-        try container.encodeOptional(processName, forKey: .processName)
-        try container.encodeOptional(threadName, forKey: .threadName)
+        try container.encodeNullable(threadKey, forKey: .threadKey)
+        try container.encodeNullable(processKey, forKey: .processKey)
+        try container.encodeNullable(pid, forKey: .pid)
+        try container.encodeNullable(tid, forKey: .tid)
+        try container.encodeNullable(processName, forKey: .processName)
+        try container.encodeNullable(threadName, forKey: .threadName)
         try container.encode(name, forKey: .name)
-        try container.encodeOptional(category, forKey: .category)
-        try container.encodeOptional(depth, forKey: .depth)
-        try container.encodeOptional(parentEventKey, forKey: .parentEventKey)
+        try container.encodeNullable(category, forKey: .category)
+        try container.encodeNullable(depth, forKey: .depth)
+        try container.encodeNullable(parentEventKey, forKey: .parentEventKey)
         try container.encode(isAsync, forKey: .isAsync)
         try container.encode(isOpenEnded, forKey: .isOpenEnded)
     }
@@ -379,7 +379,7 @@ package struct CounterSample: Hashable, Codable, Sendable {
         try container.encode(key, forKey: .key)
         try container.encode(timestampNs, forKey: .timestampNs)
         try container.encode(value, forKey: .value)
-        try container.encodeOptional(durationNs, forKey: .durationNs)
+        try container.encodeNullable(durationNs, forKey: .durationNs)
     }
 
     private enum CodingKeys: String, CodingKey { case key, timestampNs, value, durationNs }
@@ -461,28 +461,15 @@ package struct CounterSeries: Hashable, Codable, Sendable {
         try container.encode(filterID, forKey: .filterID)
         try container.encode(name, forKey: .name)
         try container.encode(scope, forKey: .scope)
-        try container.encodeOptional(cpu, forKey: .cpu)
-        try container.encodeOptional(processKey, forKey: .processKey)
-        try container.encodeOptional(pid, forKey: .pid)
-        try container.encodeOptional(processName, forKey: .processName)
-        try container.encodeOptional(unit, forKey: .unit)
+        try container.encodeNullable(cpu, forKey: .cpu)
+        try container.encodeNullable(processKey, forKey: .processKey)
+        try container.encodeNullable(pid, forKey: .pid)
+        try container.encodeNullable(processName, forKey: .processName)
+        try container.encodeNullable(unit, forKey: .unit)
         try container.encode(samples, forKey: .samples)
     }
 
     private enum CodingKeys: String, CodingKey {
         case filterID, name, scope, cpu, processKey, pid, processName, unit, samples
-    }
-}
-
-private extension KeyedEncodingContainer {
-    mutating func encodeOptional<T: Encodable>(
-        _ value: T?,
-        forKey key: Key
-    ) throws {
-        if let value {
-            try encode(value, forKey: key)
-        } else {
-            try encodeNil(forKey: key)
-        }
     }
 }

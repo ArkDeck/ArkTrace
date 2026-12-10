@@ -7,15 +7,11 @@ import SwiftUI
 /// / Dark Aqua surfaces, and accessible interactive controls.
 enum WorkbenchMetrics {
     static let panelHeaderHeight: CGFloat = 30
-    static let controlStripHeight: CGFloat = 32
     static let tableRowHeight: CGFloat = 24
     static let sectionGap: CGFloat = 12
     static let contentGap: CGFloat = 8
-    static let rowGap: CGFloat = 4
     static let horizontalInset: CGFloat = 12
-    static let verticalInset: CGFloat = 10
     static let cornerRadius: CGFloat = 6
-    static let pillCornerRadius: CGFloat = 5
 }
 
 enum WorkbenchFont {

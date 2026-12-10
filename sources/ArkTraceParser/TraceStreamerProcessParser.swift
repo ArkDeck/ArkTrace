@@ -165,14 +165,17 @@ package struct TraceStreamerProcessParser: TraceParser {
                     workingDirectoryURL: snapshot.directory
                 )
                 try Self.validateReportedVersion(version, manifest: snapshot.manifest)
+                let verificationTask = Task.detached { try Self.verify(snapshot: snapshot) }
+                try await withTaskCancellationHandler {
+                    try await verificationTask.value
+                } onCancel: {
+                    verificationTask.cancel()
+                }
             } else {
+                // `makeParserSnapshot` just validated this snapshot's manifest,
+                // regular-file identity, and SHA-256 with no child process
+                // launched in between.
                 version = snapshot.manifest.reportedVersion
-            }
-            let verificationTask = Task.detached { try Self.verify(snapshot: snapshot) }
-            try await withTaskCancellationHandler {
-                try await verificationTask.value
-            } onCancel: {
-                verificationTask.cancel()
             }
             identityVerificationHook?()
             try Task.checkCancellation()

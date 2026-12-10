@@ -130,29 +130,18 @@ package struct TraceAgentQueryFilters: Hashable, Codable, Sendable {
 
     public func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
-        try Self.encodeNullable(cpu, to: &values, forKey: .cpu)
-        try Self.encodeNullable(processKey, to: &values, forKey: .processKey)
-        try Self.encodeNullable(pid, to: &values, forKey: .pid)
-        try Self.encodeNullable(threadKey, to: &values, forKey: .threadKey)
-        try Self.encodeNullable(tid, to: &values, forKey: .tid)
-        try Self.encodeNullable(rawState, to: &values, forKey: .rawState)
-        try Self.encodeNullable(normalizedState, to: &values, forKey: .normalizedState)
-        try Self.encodeNullable(name, to: &values, forKey: .name)
+        try values.encodeNullable(cpu, forKey: .cpu)
+        try values.encodeNullable(processKey, forKey: .processKey)
+        try values.encodeNullable(pid, forKey: .pid)
+        try values.encodeNullable(threadKey, forKey: .threadKey)
+        try values.encodeNullable(tid, forKey: .tid)
+        try values.encodeNullable(rawState, forKey: .rawState)
+        try values.encodeNullable(normalizedState, forKey: .normalizedState)
+        try values.encodeNullable(name, forKey: .name)
         try values.encode(nameMatch, forKey: .nameMatch)
-        try Self.encodeNullable(
-            minimumDurationNs, to: &values, forKey: .minimumDurationNs
-        )
-        try Self.encodeNullable(depth, to: &values, forKey: .depth)
-        try Self.encodeNullable(counterFilterID, to: &values, forKey: .counterFilterID)
-    }
-
-    private static func encodeNullable<T: Encodable>(
-        _ value: T?,
-        to values: inout KeyedEncodingContainer<CodingKeys>,
-        forKey key: CodingKeys
-    ) throws {
-        if let value { try values.encode(value, forKey: key) }
-        else { try values.encodeNil(forKey: key) }
+        try values.encodeNullable(minimumDurationNs, forKey: .minimumDurationNs)
+        try values.encodeNullable(depth, forKey: .depth)
+        try values.encodeNullable(counterFilterID, forKey: .counterFilterID)
     }
 }
 
@@ -263,21 +252,12 @@ package struct TraceAgentCounterEvent: Hashable, Codable, Sendable {
         try values.encode(filterID, forKey: .filterID)
         try values.encode(name, forKey: .name)
         try values.encode(scope, forKey: .scope)
-        try Self.encodeNullable(cpu, to: &values, forKey: .cpu)
-        try Self.encodeNullable(processKey, to: &values, forKey: .processKey)
-        try Self.encodeNullable(pid, to: &values, forKey: .pid)
-        try Self.encodeNullable(processName, to: &values, forKey: .processName)
-        try Self.encodeNullable(unit, to: &values, forKey: .unit)
+        try values.encodeNullable(cpu, forKey: .cpu)
+        try values.encodeNullable(processKey, forKey: .processKey)
+        try values.encodeNullable(pid, forKey: .pid)
+        try values.encodeNullable(processName, forKey: .processName)
+        try values.encodeNullable(unit, forKey: .unit)
         try values.encode(sample, forKey: .sample)
-    }
-
-    private static func encodeNullable<T: Encodable>(
-        _ value: T?,
-        to values: inout KeyedEncodingContainer<CodingKeys>,
-        forKey key: CodingKeys
-    ) throws {
-        if let value { try values.encode(value, forKey: key) }
-        else { try values.encodeNil(forKey: key) }
     }
 }
 

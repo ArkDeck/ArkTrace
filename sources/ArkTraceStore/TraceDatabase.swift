@@ -112,8 +112,14 @@ final class TraceDatabase {
         }
 
         func text(_ index: Int32) -> String? {
-            guard let bytes = textBytes(index) else { return nil }
-            return String(data: bytes, encoding: .utf8)
+            guard unsafe sqlite3_column_type(statement, index) == SQLITE_TEXT,
+                let bytes = unsafe sqlite3_column_text(statement, index)
+            else {
+                return nil
+            }
+            let count = unsafe Int(sqlite3_column_bytes(statement, index))
+            let buffer = unsafe UnsafeBufferPointer(start: bytes, count: count)
+            return unsafe String(validating: buffer, as: UTF8.self)
         }
 
         func textBytes(_ index: Int32) -> Data? {
@@ -141,9 +147,19 @@ final class TraceDatabase {
         let hiddenKind: Int
     }
 
+    @safe
+    private final class CachedStatement {
+        let handle: OpaquePointer
+        init(_ handle: OpaquePointer) { unsafe self.handle = handle }
+        deinit { unsafe sqlite3_finalize(handle) }
+    }
+
     private var handle: OpaquePointer
     private let bindingDescriptor: Int32?
     private let queryObserver: (@Sendable (String, Int) -> Void)?
+    private var preparedStatementCache: [String: CachedStatement] = [:]
+    private static let maximumPreparedStatementCacheCount = 32
+    private static let maximumCachedSQLBytes = 4_096
     let fileIdentity: TraceDatabaseFileIdentity?
     let fileSnapshot: TraceDatabaseFileSnapshot?
 
@@ -308,6 +324,7 @@ final class TraceDatabase {
     }
 
     deinit {
+        preparedStatementCache.removeAll()
         unsafe sqlite3_close_v2(handle)
         if let bindingDescriptor { _ = Darwin.close(bindingDescriptor) }
     }
@@ -330,25 +347,47 @@ final class TraceDatabase {
         if let deadline, ContinuousClock.now >= deadline {
             throw Self.timeout(stage: stage)
         }
-        var statement: OpaquePointer?
-        guard unsafe sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK,
-            let statement = unsafe statement
-        else {
-            throw unsafe ArkTraceError(
-                code: Self.failureCode(for: stage),
-                stage: stage,
-                message: "Failed to prepare internal SQLite statement",
-                details: ["sqliteCode": String(sqlite3_errcode(handle))]
-            )
+        let statement: OpaquePointer
+        let cacheable = vmStepObserver == nil && sql.utf8.count <= Self.maximumCachedSQLBytes
+        if cacheable, let cached = preparedStatementCache[sql] {
+            unsafe statement = cached.handle
+        } else {
+            var prepared: OpaquePointer?
+            guard unsafe sqlite3_prepare_v2(handle, sql, -1, &prepared, nil) == SQLITE_OK,
+                let prepared = unsafe prepared
+            else {
+                throw unsafe ArkTraceError(
+                    code: Self.failureCode(for: stage),
+                    stage: stage,
+                    message: "Failed to prepare internal SQLite statement",
+                    details: ["sqliteCode": String(sqlite3_errcode(handle))]
+                )
+            }
+            unsafe statement = prepared
+            if cacheable {
+                if preparedStatementCache.count >= Self.maximumPreparedStatementCacheCount {
+                    _ = preparedStatementCache.popFirst()
+                }
+                preparedStatementCache[sql] = unsafe CachedStatement(prepared)
+            }
         }
         defer {
             if let vmStepObserver {
                 unsafe vmStepObserver(Int(sqlite3_stmt_status(statement, SQLITE_STMTSTATUS_VM_STEP, 0)))
             }
-            unsafe sqlite3_finalize(statement)
+            if cacheable {
+                _ = unsafe sqlite3_reset(statement)
+                _ = unsafe sqlite3_clear_bindings(statement)
+            } else {
+                unsafe sqlite3_finalize(statement)
+            }
         }
 
-        let progressInterval: Int32 = 100
+        // Keep fine 100-step granularity whenever a VM step budget or test
+        // progress hook is installed; ordinary queries check every 4,096 VM
+        // steps (~sub-millisecond latency) to avoid tens of thousands of
+        // C-to-Swift clock syscalls per scan.
+        let progressInterval: Int32 = (vmStepBudget != nil || progressHook != nil) ? 100 : 4_096
         let progressController: SQLiteQueryProgressController?
         if vmStepBudget != nil || observesTaskCancellation || deadline != nil
             || progressHook != nil
@@ -401,16 +440,21 @@ final class TraceDatabase {
         }
 
         var results: [T] = []
+        var steppedRows = 0
+        let checkEveryRow = progressHook != nil
         while true {
-            if observesTaskCancellation {
-                try Task.checkCancellation()
-            }
-            if let deadline, ContinuousClock.now >= deadline {
-                unsafe sqlite3_interrupt(handle)
-                throw Self.timeout(stage: stage)
+            if checkEveryRow || (steppedRows & 255) == 0 {
+                if observesTaskCancellation {
+                    try Task.checkCancellation()
+                }
+                if let deadline, ContinuousClock.now >= deadline {
+                    unsafe sqlite3_interrupt(handle)
+                    throw Self.timeout(stage: stage)
+                }
             }
             switch unsafe sqlite3_step(statement) {
             case SQLITE_ROW:
+                steppedRows += 1
                 unsafe results.append(try map(Row(statement: statement)))
             case SQLITE_DONE:
                 if observesTaskCancellation {
@@ -698,27 +742,15 @@ final class TraceDatabase {
                 message: "Summary sampling table is unsupported"
             )
         }
-        let rowIDAlias = try unshadowedRowIDAlias(of: table, deadline: deadline)
-        let tableRows = try query(
-            """
-            SELECT wr FROM pragma_table_list(?)
-            WHERE schema = 'main' AND name = ? AND type = 'table'
-            LIMIT 2
-            """,
-            bindings: [.text(table), .text(table)],
-            vmStepBudget: 10_000,
-            stage: .querying,
-            observesTaskCancellation: true,
-            deadline: deadline
-        ) { $0.int64(0) }
-        guard tableRows.count == 1, let withoutRowID = tableRows[0] else {
+        let info = try tableRowIDInfo(of: table, deadline: deadline)
+        guard let withoutRowID = info.withoutRowID else {
             throw ArkTraceError(
                 code: .traceSchemaUnsupported,
                 stage: .querying,
                 message: "Summary sampling table identity is unavailable"
             )
         }
-        if withoutRowID == 0, let rowIDAlias {
+        if withoutRowID == 0, let rowIDAlias = info.rowIDAlias {
             return .rowIDOrder(alias: rowIDAlias)
         }
         // WITHOUT ROWID storage is already a stable primary-key B-tree, but
@@ -743,6 +775,15 @@ final class TraceDatabase {
                 message: "Event identity table is unsupported"
             )
         }
+        let info = try tableRowIDInfo(of: table, deadline: deadline)
+        guard info.withoutRowID == 0 else { return nil }
+        return info.rowIDAlias
+    }
+
+    private func tableRowIDInfo(
+        of table: String,
+        deadline: ContinuousClock.Instant?
+    ) throws -> (withoutRowID: Int64?, rowIDAlias: String?) {
         let columns = try columns(
             of: table,
             stage: .querying,
@@ -762,8 +803,13 @@ final class TraceDatabase {
             observesTaskCancellation: true,
             deadline: deadline
         ) { $0.int64(0) }
-        guard tableRows.count == 1, tableRows[0] == 0 else { return nil }
-        return ["rowid", "_rowid_", "oid"].first { !names.contains($0) }
+        guard tableRows.count == 1, let withoutRowID = tableRows[0] else {
+            return (nil, nil)
+        }
+        let alias = withoutRowID == 0
+            ? ["rowid", "_rowid_", "oid"].first { !names.contains($0) }
+            : nil
+        return (withoutRowID, alias)
     }
 
     static func isSafeIdentifier(_ name: String) -> Bool {

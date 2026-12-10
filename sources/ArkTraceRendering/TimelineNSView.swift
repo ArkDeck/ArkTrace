@@ -405,11 +405,6 @@ public final class TimelineNSView: NSView {
     public func event(at point: CGPoint) -> EventKey? {
         guard let source = displayedSnapshot else { return nil }
         let scale = unsafe window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-        if let owner = source.nativeHitOwner {
-            do { return try owner.event(at: point, viewport: source.viewport, backingScale: scale) }
-            catch TimelineNativeHitError.busy { /* Use the immutable Swift copy for this pointer sample. */ }
-            catch { return nil }
-        }
         var candidate: (style: Int, order: Int, key: EventKey)?
         var order = 0
         for track in source.tracks {
@@ -450,12 +445,6 @@ public final class TimelineNSView: NSView {
     /// is over is the band that answers.
     public func densityBand(at point: CGPoint) -> TimelineDensityHit? {
         guard let source = displayedSnapshot else { return nil }
-        if let owner = source.nativeHitOwner {
-            let scale = unsafe window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-            do { return try owner.densityBand(at: point, viewport: source.viewport, backingScale: scale) }
-            catch TimelineNativeHitError.busy { /* Do not block MainActor waiting for the registry. */ }
-            catch { return nil }
-        }
         for track in source.tracks {
             guard TimelineGeometry.trackFrame(track).contains(point) else { continue }
             let time = TimelineGeometry.time(forX: point.x, viewport: source.viewport)
@@ -609,15 +598,21 @@ public final class TimelineNSView: NSView {
         // their hover: the pointer is offering to move the edge, not to
         // inspect a slice.
         let key = hoveredSelectionEndpoint == nil ? self.event(at: point) : nil
+        let changed = key != hoveredEventKey
         updateHover(key)
-        onHoverEvent?(key)
+        if changed {
+            onHoverEvent?(key)
+        }
     }
 
     public override func mouseExited(with event: NSEvent) {
+        let changed = hoveredEventKey != nil
         updatePointerLocation(nil)
         updateHoveredSelectionEndpoint(at: nil)
         updateHover(nil)
-        onHoverEvent?(nil)
+        if changed {
+            onHoverEvent?(nil)
+        }
     }
 
     /// Selection-edge hover. Overlay-only and silent, for the same reasons
@@ -1035,7 +1030,7 @@ public final class TimelineNSView: NSView {
                     guard case .density(let density) = primitive,
                         TimelineGeometry.isVisible(primitive, in: snapshot.viewport)
                     else { continue }
-                    let color = density.projection?.color ?? TimelineDensityPalette.color(
+                    let color = TimelineDensityPalette.color(
                         for: density.bucket, fallback: fallback
                     )
                     let intensity = min(7, Int(log2(Double(max(1, density.bucket.eventCount)))))
@@ -2086,25 +2081,7 @@ public struct TimelineView: NSViewRepresentable {
 
     public func makeNSView(context: Context) -> TimelineNSView {
         let view = TimelineNSView(frame: .zero)
-        view.accessibilityLabelText = accessibilityLabelText
-        view.snapshot = snapshot
-        view.annotations = annotations
-        view.selection = selection
-        view.selectedEventKey = selectedEventKey
-        view.selectedEventLocation = selectedEventLocation
-        view.onSelectEvent = onSelectEvent
-        view.onSelectDensityBand = onSelectDensityBand
-        view.onKeyboardFocusVisibleChange = onKeyboardFocusVisibleChange
-        view.onHoverEvent = onHoverEvent
-        view.onSelectRange = onSelectRange
-        view.onCreateFlag = onCreateFlag
-        view.onSelectFlag = onSelectFlag
-        view.onAnnotationCommand = onAnnotationCommand
-        view.onViewportIntent = onViewportIntent
-        view.onVisibleRegionChange = onVisibleRegionChange
-        view.onZoomSelection = onZoomSelection
-        view.onResetViewport = onResetViewport
-        view.interactionBounds = interactionBounds
+        applyProperties(to: view)
         view.setAccessibilityIdentifier("arktrace.timeline")
         // The focus indicator is the host pane's border; see
         // `becomeFirstResponder` for why the ring must not be on this view.
@@ -2113,6 +2090,17 @@ public struct TimelineView: NSViewRepresentable {
     }
 
     public func updateNSView(_ view: TimelineNSView, context: Context) {
+        applyProperties(to: view)
+        if context.coordinator.lastFocusRequestID != focusRequestID {
+            context.coordinator.lastFocusRequestID = focusRequestID
+            DispatchQueue.main.async { [weak view] in
+                guard let view else { return }
+                view.requestKeyboardFocus()
+            }
+        }
+    }
+
+    private func applyProperties(to view: TimelineNSView) {
         view.accessibilityLabelText = accessibilityLabelText
         view.snapshot = snapshot
         view.annotations = annotations
@@ -2132,13 +2120,6 @@ public struct TimelineView: NSViewRepresentable {
         view.onZoomSelection = onZoomSelection
         view.onResetViewport = onResetViewport
         view.interactionBounds = interactionBounds
-        if context.coordinator.lastFocusRequestID != focusRequestID {
-            context.coordinator.lastFocusRequestID = focusRequestID
-            DispatchQueue.main.async { [weak view] in
-                guard let view else { return }
-                view.requestKeyboardFocus()
-            }
-        }
     }
 
     public func makeCoordinator() -> Coordinator {
