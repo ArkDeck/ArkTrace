@@ -1,24 +1,23 @@
 import ArkTraceAppSupport
 import SwiftUI
 
-// MARK: - Settings
-
-/// Settings scene content. Constructed only when the Settings window opens;
-/// each tab defers its own data (cache inventory, license text) to a `.task`
-/// that runs when that content actually appears, so neither ever blocks the
-/// first document window (AT-PERF-002 discipline).
+/// Settings window root view driven by `SettingsWindowController`'s native
+/// `.preference` `NSToolbar`. Each pane defers its own async data load to a
+/// `.task`, so opening Settings never touches the main trace viewer window.
 struct SettingsRootView: View {
     var controller: TraceDocumentController
+    var paneSelection: SettingsPaneSelection
 
     var body: some View {
-        TabView {
-            Tab("Cache", systemImage: "internaldrive") {
+        Group {
+            switch paneSelection.current {
+            case .cache:
                 TraceCacheSettingsView(controller: controller)
-            }
-            Tab("Licenses", systemImage: "doc.text") {
+            case .licenses:
                 TraceLicensesView()
             }
         }
-        .frame(width: 640, height: 480)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }

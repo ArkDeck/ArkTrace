@@ -143,7 +143,18 @@ Search Results:
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next match, revealing it on the timeline |
 | <kbd>Return</kbd> | Go to the selected match and move focus to the timeline |
 
-All three tables are also in the app under **Help → Keyboard Shortcuts**, generated from the same source as this page. Flags and marks are listed in the Inspector, where they can be renamed, recolored and deleted. They are saved with the trace — reopening the same file brings them back — and are keyed by the trace's content hash, so nothing about where the file lives is written down.
+Window & Panes:
+
+| Keys | Action |
+|---|---|
+| <kbd>⌘</kbd>+<kbd>0</kbd> | Toggle sidebar |
+| <kbd>⌥</kbd>+<kbd>⌘</kbd>+<kbd>0</kbd> | Toggle inspector |
+| <kbd>⌘</kbd>+<kbd>F</kbd> | Filter processes in sidebar |
+| <kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>F</kbd> | Search trace events |
+| <kbd>⌘</kbd>+<kbd>N</kbd> | Capture trace from device |
+| <kbd>⌘</kbd>+<kbd>O</kbd> / <kbd>⌘</kbd>+<kbd>R</kbd> | Open trace · reload current trace |
+
+All four tables are also in the app under **Help → Keyboard Shortcuts**, generated from the same source as this page. Flags and marks are listed in the Inspector, where they can be renamed, recolored and deleted. They are saved with the trace — reopening the same file brings them back — and are keyed by the trace's content hash, so nothing about where the file lives is written down.
 
 Hold a key to keep zooming or panning — macOS key repeat drives it. Unlike the web UI, the shortcuts are scoped to the focused timeline, so typing `w`, `s` or `m` in the search field stays typing, and ⌘-modified keys always reach the menu.
 

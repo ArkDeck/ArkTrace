@@ -1,70 +1,115 @@
+import AppKit
 import Foundation
 import XCTest
 
-/// Source-level guard for the sidebar's lane titles.
+/// Source-level and AppKit layout guard for the sidebar's lane and process-group
+/// titles.
 ///
 /// A lane is titled `processName · threadName`, and what tells two lanes apart
 /// lives at the END of that string: dozens of lanes under one process share the
-/// prefix, and the kernel has already cut the thread name to 15 characters. So
-/// a tail ellipsis removes exactly the identifying part — `kworker/2:2 · kwor…`
-/// names no lane at all. The title must wrap instead, which in SwiftUI means an
-/// unbounded line limit plus a vertical `fixedSize`; one without the other still
-/// truncates. There is no UI harness for these views, so this parses
-/// the feature files in `apple/Apps/ArkTraceApp`, as `ObservationBoundaryTests` does.
+/// prefix, and the kernel has already cut the thread name to 15 characters. Tail
+/// ellipsis removes exactly the identifying suffix (`kworker/2:2 · kwor…`).
+/// In the native `NSOutlineView` sidebar, both group and lane cells MUST wrap
+/// across multiple lines with automatic dynamic row height and zero truncation.
 final class SidebarLabelTests: XCTestCase {
-    /// The source that renders `title`, from its `Text(...)` to the end of the
-    /// modifier chain — the next line whose indentation returns to the `Text`'s.
-    private func labelChain(after title: String) throws -> String {
-        let source = try AppSource.read().text
-        let start = try XCTUnwrap(
-            source.range(of: "Text(\(title))"),
-            "label Text(\(title)) is absent"
-        )
-        let lines = source[start.lowerBound...].split(
-            separator: "\n", omittingEmptySubsequences: false
-        )
-        var chain = [String(lines[0])]
-        for line in lines.dropFirst() {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard trimmed.hasPrefix(".") else { break }
-            chain.append(trimmed)
-        }
-        return chain.joined(separator: "\n")
-    }
-
-    private func assertWraps(
-        _ title: String,
+    private func assertCellWrapsWithoutTruncation(
+        in declarationName: String,
+        expectedAssignment: String,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
-        let chain = try labelChain(after: title)
+        let text = try AppSource.read().declaration(named: declarationName)
         XCTAssertTrue(
-            chain.contains(".lineLimit(nil)"),
-            "\(title) must not be limited to one line; a tail ellipsis cuts the identifying part",
+            text.contains(expectedAssignment),
+            "\(declarationName) must assign \(expectedAssignment)",
             file: file,
             line: line
         )
         XCTAssertTrue(
-            chain.contains(".fixedSize(horizontal: false, vertical: true)"),
-            "\(title) needs a vertical fixedSize; an unbounded line limit alone still truncates",
+            text.contains("NSTextField(wrappingLabelWithString:"),
+            "\(declarationName) must use a wrapping NSTextField",
             file: file,
             line: line
         )
-        XCTAssertFalse(
-            chain.contains("truncationMode"),
-            "\(title) must show the whole name, not a prettier truncation",
+        XCTAssertTrue(
+            text.contains("titleLabel.maximumNumberOfLines = 0"),
+            "\(declarationName) must allow unlimited lines so long thread names never truncate",
             file: file,
             line: line
+        )
+        XCTAssertTrue(
+            text.contains("titleLabel.lineBreakMode = .byWordWrapping"),
+            "\(declarationName) must wrap by words instead of tail-truncating",
+            file: file,
+            line: line
+        )
+        XCTAssertTrue(
+            text.contains("titleLabel.usesSingleLineMode = false")
+                && text.contains("titleLabel.cell?.wraps = true")
+                && text.contains("titleLabel.cell?.truncatesLastVisibleLine = false"),
+            "\(declarationName) must disable single-line mode and last-line truncation",
+            file: file,
+            line: line
+        )
+        for forbidden in [".byTruncatingTail", ".byTruncatingMiddle", ".byTruncatingHead"] {
+            XCTAssertFalse(
+                text.contains(forbidden),
+                "\(declarationName) must never truncate with \(forbidden)",
+                file: file,
+                line: line
+            )
+        }
+    }
+
+    /// The lane row: `processName · threadName`.
+    func testLaneTitleWrapsWithoutTruncation() throws {
+        try assertCellWrapsWithoutTruncation(
+            in: "SidebarTrackItemCellView",
+            expectedAssignment: "titleLabel.stringValue = track.title"
         )
     }
 
-    /// The lane row: `processName · threadName`, the string in the bug report.
-    func testLaneTitleWraps() throws {
-        try assertWraps("track.title")
+    /// The process group header: `processName [pid]`.
+    func testProcessGroupTitleWrapsWithoutTruncation() throws {
+        try assertCellWrapsWithoutTruncation(
+            in: "SidebarTrackGroupCellView",
+            expectedAssignment: "titleLabel.stringValue = group.title"
+        )
     }
 
-    /// The process group header, which carries the same kind of name.
-    func testProcessGroupTitleWraps() throws {
-        try assertWraps("group.title")
+    /// Automatic row height and resize reflow keep multi-line cells visible.
+    func testOutlineViewComputesDynamicRowHeights() throws {
+        let controller = try AppSource.read().declaration(named: "TraceSidebarOutlineViewController")
+        XCTAssertTrue(
+            controller.contains("outlineView.usesAutomaticRowHeights = true"),
+            "NSOutlineView must enable automatic row heights for multi-line cells"
+        )
+        XCTAssertTrue(
+            controller.contains("outlineView.noteHeightOfRows(withIndexesChanged:"),
+            "sidebar resize must reflow multi-line row heights"
+        )
+    }
+
+    /// Runtime AppKit check confirming that the configured wrapping NSTextField
+    /// expands vertically rather than clipping a long `process · thread` name.
+    @MainActor
+    func testWrappingNSTextFieldExpandsHeightForLongLaneName() {
+        let field = NSTextField(wrappingLabelWithString: "com.example.render_service · kworker/u16:7-events_highpri")
+        field.font = .systemFont(ofSize: 11.5)
+        field.lineBreakMode = .byWordWrapping
+        field.maximumNumberOfLines = 0
+        field.usesSingleLineMode = false
+        field.cell?.wraps = true
+        field.cell?.truncatesLastVisibleLine = false
+        field.preferredMaxLayoutWidth = 140
+
+        let singleLine = NSTextField(labelWithString: "short")
+        singleLine.font = .systemFont(ofSize: 11.5)
+
+        XCTAssertGreaterThan(
+            field.fittingSize.height,
+            singleLine.fittingSize.height * 1.5,
+            "a long process · thread label must wrap onto multiple lines at sidebar width"
+        )
     }
 }

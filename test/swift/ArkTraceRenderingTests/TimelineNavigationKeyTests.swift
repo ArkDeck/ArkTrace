@@ -95,6 +95,20 @@ final class TimelineNavigationKeyTests: XCTestCase {
     }
 
     @MainActor
+    func testResigningFirstResponderHidesKeyboardFocusIndicator() throws {
+        let (view, _) = try makeView()
+        var announced: [Bool] = []
+        view.onKeyboardFocusVisibleChange = { announced.append($0) }
+
+        view.keyDown(with: try keyDown("d"))
+        XCTAssertTrue(view.keyboardFocusIsVisible)
+
+        XCTAssertTrue(view.resignFirstResponder())
+        XCTAssertFalse(view.keyboardFocusIsVisible)
+        XCTAssertEqual(announced, [true, false])
+    }
+
+    @MainActor
     func testWasdKeysProduceBoundedZoomAndPanIntents() throws {
         let (view, viewport) = try makeView()
         var intents: [TimelineViewportIntent] = []

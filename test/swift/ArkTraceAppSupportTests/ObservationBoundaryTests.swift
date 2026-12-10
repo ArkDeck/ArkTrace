@@ -1,14 +1,14 @@
 import Foundation
 import XCTest
 
-/// Source-level guard for the app's Observation boundaries.
+/// Source-level guard for the app's Observation boundaries across the native
+/// AppKit + SwiftUI hybrid workbench.
 ///
-/// SwiftUI + Observation invalidates exactly the views whose `body` read a
-/// changed property, so the boundary IS the set of `controller.` reads inside
-/// each child view. These tests parse the feature files in `apple/Apps/ArkTraceApp` and
-/// fail when a high-frequency property read creeps back into a view that must
-/// stay out of its invalidation set — the regression that previously made
-/// every snapshot/hover/search update re-evaluate the whole window.
+/// Both SwiftUI views and AppKit `MainActorObservation` closures invalidate on
+/// every `controller.` property read inside their scope. These tests inspect
+/// declarations in `apple/Apps/ArkTraceApp` and fail if high-frequency state
+/// creeps back into a controller or view that must remain isolated from
+/// viewport, hover, search, or cache-inventory churn.
 final class ObservationBoundaryTests: XCTestCase {
     private func block(_ name: String) throws -> String {
         try AppSource.read().declaration(named: name)
@@ -16,74 +16,115 @@ final class ObservationBoundaryTests: XCTestCase {
 
     private func assertNoRead(
         of properties: [String],
-        in viewName: String,
+        in declarationName: String,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
-        let text = try block(viewName)
+        let text = try block(declarationName)
         for property in properties {
             XCTAssertFalse(
                 text.contains("controller.\(property)"),
-                "\(viewName) must not read controller.\(property); that read widens its invalidation set",
+                "\(declarationName) must not read controller.\(property); that read widens its invalidation set",
                 file: file,
                 line: line
             )
         }
     }
 
-    func testSplitChildViewsExist() throws {
+    func testHybridWorkbenchDeclarationsExist() throws {
         for name in [
-            "TraceViewerRootView", "TraceViewerSidebar", "TraceTimelinePane",
-            "TraceInspectorPane", "TraceErrorBannerOverlay", "TraceAnnouncementBridge",
-            "TraceSearchField", "SettingsRootView", "TraceCacheSettingsView",
+            "MainWindowController",
+            "MainSplitViewController",
+            "TraceDetailSplitViewController",
+            "DocumentStatusCapsuleControl",
+            "TraceSidebarOutlineViewController",
+            "TraceTimelineStageViewController",
+            "TraceInspectorPane",
+            "TraceErrorBannerOverlay",
+            "TraceAnnouncementBridge",
+            "TraceSearchToolbarControl",
+            "SettingsRootView",
+            "TraceCacheSettingsView",
         ] {
             _ = try block(name)
         }
     }
 
-    /// The root skeleton must not read any high-frequency controller state:
-    /// every read it makes re-evaluates the whole window.
-    func testRootSkeletonReadsNoHighFrequencyState() throws {
+    /// The outer and inner split skeletons must read no high-frequency
+    /// controller state: layout structure stays completely immune to per-frame
+    /// viewport, hover, search, or cache-inventory updates.
+    func testSplitSkeletonsReadNoHighFrequencyState() throws {
+        let forbidden = [
+            "snapshot", "phase", "selectedEvent", "selectedRange", "hoveredEvent",
+            "searchResults", "searchFieldText", "isSearching", "rangeAnalysis", "rangeAnalysisError",
+            "errorPresentation", "accessibilityAnnouncement", "cacheInventory",
+            "metadata", "recentDocuments", "trackGroups", "timelineFocusRequestID",
+            "canBackupViewState", "isBackingUpViewState", "viewStateBackup", "viewStateBackupError",
+        ]
+        try assertNoRead(of: forbidden, in: "MainSplitViewController")
+        try assertNoRead(of: forbidden, in: "TraceDetailSplitViewController")
+    }
+
+    /// The main window shell isolates high-frequency toolbar updates inside
+    /// dedicated per-control owners rather than reading them on the window
+    /// controller itself.
+    func testMainWindowShellIsolatesHighFrequencyReads() throws {
         try assertNoRead(
             of: [
-                "snapshot", "phase", "selectedEvent", "selectedRange", "hoveredEvent",
-                "searchResults", "searchFieldText", "isSearching", "rangeAnalysis", "rangeAnalysisError",
-                "errorPresentation", "accessibilityAnnouncement", "cacheInventory",
-                "metadata", "recentDocuments", "trackGroups", "timelineFocusRequestID",
-                "canBackupViewState", "isBackingUpViewState", "viewStateBackup", "viewStateBackupError",
+                "selectedEvent", "hoveredEvent", "searchResults", "searchFieldText",
+                "isSearching", "rangeAnalysis", "rangeAnalysisError", "errorPresentation",
+                "accessibilityAnnouncement", "cacheInventory", "metadata", "recentDocuments",
+                "trackGroups", "timelineFocusRequestID", "canBackupViewState",
+                "isBackingUpViewState", "viewStateBackup", "viewStateBackupError",
             ],
-            in: "TraceViewerRootView"
+            in: "MainWindowController"
         )
     }
 
-    /// Viewport/snapshot updates must not rebuild the sidebar.
+    /// Viewport/snapshot and selection updates must never trigger a sidebar
+    /// `NSOutlineView` reload.
     func testSidebarIgnoresViewportAndSelectionState() throws {
         try assertNoRead(
             of: [
                 "snapshot", "phase", "selectedEvent", "selectedRange", "hoveredEvent",
-                "rangeAnalysis", "rangeAnalysisError", "cacheInventory", "errorPresentation", "metadata",
-                "timelineFocusRequestID",
+                "rangeAnalysis", "rangeAnalysisError", "cacheInventory", "errorPresentation",
+                "metadata", "timelineFocusRequestID",
             ],
-            in: "TraceViewerSidebar"
+            in: "TraceSidebarOutlineViewController"
         )
     }
 
-    /// Search updates must not rebuild the timeline pane.
-    func testTimelinePaneIgnoresSearchAndInventoryState() throws {
+    /// Search keystrokes, recent documents, and cache inventory must never
+    /// invalidate the native timeline stage.
+    func testTimelineStageIgnoresSearchAndInventoryState() throws {
         try assertNoRead(
             of: [
                 "searchResults", "searchFieldText", "isSearching",
                 "cacheInventory", "recentDocuments", "cacheMaintenanceReport",
             ],
-            in: "TraceTimelinePane"
+            in: "TraceTimelineStageViewController"
+        )
+    }
+
+    /// The toolbar status capsule observes coarse document lifecycle state only,
+    /// never per-frame snapshots, hover samples, or range analyses.
+    func testStatusCapsuleIgnoresViewportHoverAndRangeState() throws {
+        try assertNoRead(
+            of: [
+                "snapshot", "selectedEvent", "selectedRange", "hoveredEvent",
+                "rangeAnalysis", "rangeAnalysisError", "searchResults", "searchFieldText",
+                "cacheInventory", "timelineFocusRequestID",
+            ],
+            in: "DocumentStatusCapsuleControl"
         )
     }
 
     /// Cache inventory updates must stay inside Settings.
     func testCacheInventoryIsReadOnlyInSettings() throws {
         for viewer in [
-            "TraceViewerRootView", "TraceViewerSidebar", "TraceTimelinePane",
-            "TraceInspectorPane", "TraceErrorBannerOverlay",
+            "MainWindowController", "MainSplitViewController", "TraceDetailSplitViewController",
+            "DocumentStatusCapsuleControl", "TraceSidebarOutlineViewController",
+            "TraceTimelineStageViewController", "TraceInspectorPane", "TraceErrorBannerOverlay",
         ] {
             try assertNoRead(of: ["cacheInventory"], in: viewer)
         }
@@ -111,7 +152,7 @@ final class ObservationBoundaryTests: XCTestCase {
         )
     }
 
-    /// Inspector reads selection facts only — never the search machinery.
+    /// Inspector reads selection/metadata facts only — never the search machinery.
     func testInspectorPaneIgnoresSearchState() throws {
         try assertNoRead(
             of: ["searchResults", "searchFieldText", "isSearching", "recentDocuments"],

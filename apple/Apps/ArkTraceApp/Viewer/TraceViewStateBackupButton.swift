@@ -1,119 +1,121 @@
 import AppKit
 import ArkTraceAppSupport
+import ArkTraceRendering
 import SwiftUI
 
-/// Low-frequency backup observations stay in this toolbar child.
-struct TraceViewStateBackupButton: View {
-    var controller: TraceDocumentController
-    @State private var review: Review?
-    @State private var reviewedContext: InspectorFocusButton.FocusContext?
-    @State private var focusRequestID: UInt64?
-    @State private var focusRequestGeneration: UInt64 = 0
-
-    private struct Review: Identifiable {
-        let id: UInt64
-        let controller: TraceDocumentController
-    }
-
-    private var focusContext: InspectorFocusButton.FocusContext {
-        .init(documentID: ObjectIdentifier(controller), sessionID: controller.annotationSessionID)
-    }
-
-    var body: some View {
-        if controller.canBackupViewState {
-            InspectorFocusButton(
-                title: String(localized: "Back Up Saved State…"),
-                systemImage: "square.and.arrow.up",
-                showsTitle: false,
-                focusRequestID: focusRequestID,
-                focusContext: focusContext,
-                isFocusContextCurrent: { context in
-                    context?.documentID == ObjectIdentifier(controller)
-                        && context?.sessionID == controller.annotationSessionID
-                        && controller.canBackupViewState
-                },
-                onFocusRequestConsumed: { requestID in
-                    if focusRequestID == requestID { focusRequestID = nil }
-                },
-                action: show
-            )
-                .arktraceAccessibleTarget()
-                .focusable()
-                .onKeyPress(keys: [.space, .return], phases: .down) { _ in show(); return .handled }
-                .sheet(item: $review, onDismiss: restoreFocus) { item in
-                    TraceViewStateBackupReview(controller: item.controller, sessionID: item.id)
-                }
-                .onChange(of: focusContext) { _, _ in
-                    reviewedContext = nil
-                    focusRequestID = nil
-                    review = nil
-                }
-        }
-    }
-    private func show() {
-        guard review == nil, controller.canBackupViewState else { return }
-        reviewedContext = focusContext
-        review = Review(id: controller.annotationSessionID, controller: controller)
-    }
-    private func restoreFocus() {
-        defer { reviewedContext = nil }
-        guard reviewedContext == focusContext,
-              controller.canBackupViewState else { return }
-        focusRequestGeneration &+= 1
-        focusRequestID = focusRequestGeneration
-    }
-}
-
-private struct TraceViewStateBackupReview: View {
+/// Review sheet for creating a local rollback backup of saved flags, persistent
+/// marks, and favorites. Presented from `MainWindowController`'s native backup
+/// toolbar control (`TraceBackupToolbarControl`).
+struct TraceViewStateBackupReview: View {
     var controller: TraceDocumentController
     let sessionID: UInt64
-    @Environment(\.dismiss) private var dismiss
+    let onDismiss: @MainActor () -> Void
     @FocusState private var createFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Saved State Backup").font(.title2).accessibilityAddTraits(.isHeader)
-            Text("Create a separate copy of saved flags, persistent marks, and favorites. Backups stay available after the trace cache is cleared.")
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Image(systemName: "square.and.arrow.up.on.square")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text("Saved State Backup")
+                    .font(.title3.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Text(
+                "Create a separate copy of saved flags, persistent marks, and favorites. Backups stay available after the trace cache is cleared."
+            )
+            .font(WorkbenchFont.secondary)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+            Divider()
+
             if sessionID == controller.annotationSessionID {
                 if controller.isBackingUpViewState {
-                    ProgressView("Backing Up Saved State…")
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Backing Up Saved State…")
+                            .font(WorkbenchFont.body)
+                    }
                 } else if let error = controller.viewStateBackupError {
-                    Text("Saved State Backup Could Not Be Created").font(.headline)
-                    Text(error.reason).fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("Saved State Backup Could Not Be Created", systemImage: "exclamationmark.triangle")
+                            .font(WorkbenchFont.bodyMedium)
+                            .foregroundStyle(.orange)
+                        Text(error.reason)
+                            .font(WorkbenchFont.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } else if let report = controller.viewStateBackup {
-                    statusText(report.status).fixedSize(horizontal: false, vertical: true)
-                    if let receipt = report.receipt {
-                        Text("Flags: \(receipt.flagCount) · Persistent marks: \(receipt.persistentMarkCount)")
-                        if let count = receipt.favoriteTrackCount { Text("Saved favorites: \(count)") }
-                        if let directory = report.directory {
-                            Button("Show Backup in Finder") { NSWorkspace.shared.activateFileViewerSelecting([directory]) }
-                                .arktraceAccessibleTarget().focusable()
+                    VStack(alignment: .leading, spacing: 8) {
+                        statusText(report.status)
+                            .font(WorkbenchFont.bodyMedium)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let receipt = report.receipt {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Flags: \(receipt.flagCount) · Persistent marks: \(receipt.persistentMarkCount)")
+                                    .font(WorkbenchFont.tabularSecondary)
+                                    .foregroundStyle(.secondary)
+                                if let count = receipt.favoriteTrackCount {
+                                    Text("Saved favorites: \(count)")
+                                        .font(WorkbenchFont.tabularSecondary)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            if let directory = report.directory {
+                                Button("Show Backup in Finder") {
+                                    NSWorkspace.shared.activateFileViewerSelecting([directory])
+                                }
+                                .arktraceAccessibleTarget()
+                                .focusable()
+                            }
                         }
                     }
                 }
-                HStack {
+
+                HStack(spacing: 8) {
                     Spacer()
                     if controller.isBackingUpViewState {
-                        Button("Cancel Backup") { controller.cancelViewStateBackup(sessionID: sessionID) }
-                            .arktraceAccessibleTarget().focusable()
+                        Button("Cancel Backup") {
+                            controller.cancelViewStateBackup(sessionID: sessionID)
+                        }
+                        .arktraceAccessibleTarget()
+                        .focusable()
                     } else {
-                        Button("Create Backup") { controller.backupViewState(sessionID: sessionID) }
-                            .keyboardShortcut(.defaultAction).arktraceAccessibleTarget()
-                            .focusable().focused($createFocused)
+                        Button("Create Backup") {
+                            controller.backupViewState(sessionID: sessionID)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .arktraceAccessibleTarget()
+                        .focusable()
+                        .focused($createFocused)
                     }
-                    Button("Done") { dismiss() }
-                        .keyboardShortcut(.cancelAction).arktraceAccessibleTarget().focusable()
+                    Button("Done", action: onDismiss)
+                        .keyboardShortcut(.cancelAction)
+                        .arktraceAccessibleTarget()
+                        .focusable()
                 }
+                .padding(.top, 4)
             } else {
                 Text("This document has been closed or replaced.")
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                    .font(WorkbenchFont.body)
+                HStack {
+                    Spacer()
+                    Button("Done", action: onDismiss)
+                        .keyboardShortcut(.cancelAction)
+                        .arktraceAccessibleTarget()
+                }
             }
         }
-        .padding(24)
-        .frame(minWidth: 380, idealWidth: 480)
+        .padding(20)
+        .frame(minWidth: 400, idealWidth: 460)
         .onAppear { createFocused = true }
     }
+
     private func statusText(_ status: TraceViewStateBackupPresentation.Status) -> Text {
         switch status {
         case .backedUp, .alreadyBackedUp: Text("Saved State Backup Is Ready")

@@ -143,7 +143,18 @@ Sidebar 控制轨道显隐，并可按进程名或 PID 过滤出某个进程；T
 | <kbd>↑</kbd> / <kbd>↓</kbd> | 上一条 / 下一条匹配，并在时间轴上跳到它 |
 | <kbd>Return</kbd> | 跳到选中的匹配，并把 focus 交给 Timeline |
 
-以上三张表在 App 里也能查到：**帮助 → Keyboard Shortcuts**，与本页同源生成。flag 与 mark 在 Inspector 中列出，可改名、换色、删除。它们随 trace 保存，重新打开同一份文件即恢复；按 trace 内容哈希定位，因此不会记录文件位置。
+窗口与面板：
+
+| 按键 | 动作 |
+|---|---|
+| <kbd>⌘</kbd>+<kbd>0</kbd> | 显示 / 隐藏侧边栏 |
+| <kbd>⌥</kbd>+<kbd>⌘</kbd>+<kbd>0</kbd> | 显示 / 隐藏检查器 |
+| <kbd>⌘</kbd>+<kbd>F</kbd> | 在侧边栏按进程名或 PID 过滤 |
+| <kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>F</kbd> | 搜索 Trace 事件 |
+| <kbd>⌘</kbd>+<kbd>N</kbd> | 从设备采集 Trace |
+| <kbd>⌘</kbd>+<kbd>O</kbd> / <kbd>⌘</kbd>+<kbd>R</kbd> | 打开 Trace · 重新加载当前 Trace |
+
+以上四张表在 App 里也能查到：**帮助 → Keyboard Shortcuts**，与本页同源生成。flag 与 mark 在 Inspector 中列出，可改名、换色、删除。它们随 trace 保存，重新打开同一份文件即恢复；按 trace 内容哈希定位，因此不会记录文件位置。
 
 按住不放即可连续缩放或平移，由 macOS 的按键重复驱动。与 Web 版不同，这些快捷键只作用于获得 focus 的 Timeline，因此在搜索框里输入 `w`、`s`、`m` 仍然是输入文字，带 ⌘ 的组合键始终交回菜单。
 

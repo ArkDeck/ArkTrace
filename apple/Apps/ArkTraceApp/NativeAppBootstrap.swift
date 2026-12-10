@@ -93,23 +93,6 @@ final class NativeAppBootstrap {
     }
 }
 
-@MainActor
-final class ArkTraceApplicationDelegate: NSObject, NSApplicationDelegate {
-    weak var bootstrap: NativeAppBootstrap?
-    private var terminationTask: Task<Void, Never>?
-
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let bootstrap else { return .terminateNow }
-        guard terminationTask == nil else { return .terminateLater }
-        terminationTask = Task { [self] in
-            defer { terminationTask = nil }
-            do { try await bootstrap.stop(); sender.reply(toApplicationShouldTerminate: true) }
-            catch { sender.reply(toApplicationShouldTerminate: false) }
-        }
-        return .terminateLater
-    }
-}
-
 struct NativeAppStartupView: View {
     let bootstrap: NativeAppBootstrap
 

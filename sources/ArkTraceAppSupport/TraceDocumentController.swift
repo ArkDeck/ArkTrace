@@ -1436,6 +1436,13 @@ public final class TraceDocumentController {
     /// a second copy of the sidebar.
     static let maximumFavoriteTracks = 12
 
+    /// Reveals a specific trace-relative time range (such as a flag's instant or
+    /// a saved mark interval) and hands keyboard focus to the timeline.
+    public func revealTimeRange(_ range: TraceTimeRange) {
+        revealRange(range)
+        timelineFocusRequestID &+= 1
+    }
+
     public func handleAnnotationCommand(_ command: TimelineAnnotationCommand) {
         guard let viewport = snapshot?.viewport else { return }
         let anchor = viewport.range.startNs + viewport.range.durationNs / 2

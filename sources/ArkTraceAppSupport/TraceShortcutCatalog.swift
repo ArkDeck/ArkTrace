@@ -53,7 +53,7 @@ public struct TraceShortcutSection: Hashable, Sendable, Identifiable {
 }
 
 public enum TraceShortcutCatalog {
-    public static let sections: [TraceShortcutSection] = [timeline, pointer, searchResults]
+    public static let sections: [TraceShortcutSection] = [timeline, pointer, searchResults, workbench]
 
     public static let timeline = TraceShortcutSection(
         title: "Timeline",
@@ -172,6 +172,43 @@ public enum TraceShortcutCatalog {
                 keysMarkdown: "<kbd>Return</kbd>",
                 action: "Go to the selected match and move focus to the timeline",
                 actionSimplifiedChinese: "跳到选中的匹配，并把 focus 交给 Timeline"
+            ),
+        ]
+    )
+
+    public static let workbench = TraceShortcutSection(
+        title: "Window & Panes",
+        titleSimplifiedChinese: "窗口与面板",
+        shortcuts: [
+            TraceShortcut(
+                keysMarkdown: "<kbd>⌘</kbd>+<kbd>0</kbd>",
+                action: "Toggle sidebar",
+                actionSimplifiedChinese: "显示 / 隐藏侧边栏"
+            ),
+            TraceShortcut(
+                keysMarkdown: "<kbd>⌥</kbd>+<kbd>⌘</kbd>+<kbd>0</kbd>",
+                action: "Toggle inspector",
+                actionSimplifiedChinese: "显示 / 隐藏检查器"
+            ),
+            TraceShortcut(
+                keysMarkdown: "<kbd>⌘</kbd>+<kbd>F</kbd>",
+                action: "Filter processes in sidebar",
+                actionSimplifiedChinese: "在侧边栏按进程名或 PID 过滤"
+            ),
+            TraceShortcut(
+                keysMarkdown: "<kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>F</kbd>",
+                action: "Search trace events",
+                actionSimplifiedChinese: "搜索 Trace 事件"
+            ),
+            TraceShortcut(
+                keysMarkdown: "<kbd>⌘</kbd>+<kbd>N</kbd>",
+                action: "Capture trace from device",
+                actionSimplifiedChinese: "从设备采集 Trace"
+            ),
+            TraceShortcut(
+                keysMarkdown: "<kbd>⌘</kbd>+<kbd>O</kbd> / <kbd>⌘</kbd>+<kbd>R</kbd>",
+                action: "Open trace · reload current trace",
+                actionSimplifiedChinese: "打开 Trace · 重新加载当前 Trace"
             ),
         ]
     )

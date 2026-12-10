@@ -2520,4 +2520,36 @@ final class TraceDocumentControllerTests: XCTestCase {
         await controller.close()
     }
 
+    func testRevealTimeRangeUpdatesViewportAndRequestsTimelineFocus() async throws {
+        let source = try viewStateSource()
+        defer { try? FileManager.default.removeItem(at: source) }
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(),
+            maintenance: nil,
+            opener: { _, _ in
+                TraceOpenedDocument(
+                    repository: Repository(identity: "reveal-range"),
+                    cacheHit: false,
+                    cacheMetadata: nil,
+                    close: {}
+                )
+            }
+        )
+        controller.open(source)
+        try await waitForViewStateDocument(controller)
+
+        let initialFocusID = controller.timelineFocusRequestID
+        let initialRange = try XCTUnwrap(controller.snapshot?.viewport.range)
+        let targetRange = try TraceTimeRange.query(startNs: 20, endNs: 30)
+
+        controller.revealTimeRange(targetRange)
+
+        XCTAssertGreaterThan(controller.timelineFocusRequestID, initialFocusID)
+        let updatedRange = try XCTUnwrap(controller.snapshot?.viewport.range)
+        XCTAssertLessThanOrEqual(updatedRange.startNs, targetRange.startNs)
+        XCTAssertGreaterThanOrEqual(updatedRange.endNs, targetRange.endNs)
+        XCTAssertLessThan(updatedRange.durationNs, initialRange.durationNs)
+        await controller.close()
+    }
+
 }

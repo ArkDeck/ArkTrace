@@ -1,14 +1,11 @@
 import ArkTraceRendering
 import SwiftUI
 
-/// What a flag is for, written where the flag stands.
+/// Compact flag tag editor hosted inside a native `NSPopover` anchored directly
+/// to the flag pennant rectangle on `TimelineNSView`.
 ///
-/// The Annotations list in the Inspector can already rename one, but a list of
-/// timestamps is not where anybody looks after pressing a marker: upstream
-/// names a flag at the flag, and so does this. The field commits on Return and
-/// on dismissal rather than on every keystroke -- each commit writes the
-/// trace's annotation sidecar, and a file per character typed is not what that
-/// persistence is for.
+/// Commits on Return and on popover dismissal rather than per keystroke so the
+/// trace's view-state sidecar is written once per edit.
 struct FlagTagEditor: View {
     let flag: TimelineFlag
     let rename: @MainActor (String) -> Void
@@ -17,6 +14,8 @@ struct FlagTagEditor: View {
     let dismiss: @MainActor () -> Void
 
     @State private var text: String
+    @State private var colorIndex: Int
+    @State private var didRemove = false
     @FocusState private var fieldIsFocused: Bool
 
     init(
@@ -32,53 +31,71 @@ struct FlagTagEditor: View {
         self.remove = remove
         self.dismiss = dismiss
         _text = State(initialValue: flag.label)
+        _colorIndex = State(initialValue: flag.colorIndex)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "flag.fill")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Color(cgColor: TimelineAnnotationColor.cgColor(at: colorIndex)))
+                    .accessibilityHidden(true)
+                Text("Flag")
+                    .font(WorkbenchFont.panelTitle)
+                Spacer()
+                Text(time(flag.timestampNs))
+                    .font(WorkbenchFont.monospacedDense)
+                    .foregroundStyle(.secondary)
+            }
+
             TextField("Tag", text: $text)
                 .textFieldStyle(.roundedBorder)
+                .font(WorkbenchFont.body)
                 .frame(width: 240)
                 .focused($fieldIsFocused)
                 .onSubmit(submit)
-            HStack(spacing: 10) {
-                Button(action: cycleColor) {
-                    Label("Change Colour", systemImage: "circle.fill")
-                        .foregroundStyle(
-                            Color(cgColor: TimelineAnnotationColor.cgColor(at: flag.colorIndex))
-                        )
+
+            HStack(spacing: 8) {
+                Button {
+                    colorIndex = TimelineAnnotationColor.nextIndex(after: colorIndex)
+                    cycleColor()
+                } label: {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(Color(cgColor: TimelineAnnotationColor.cgColor(at: colorIndex)))
+                            .frame(width: 10, height: 10)
+                        Text("Color")
+                            .font(WorkbenchFont.secondary)
+                    }
                 }
-                .buttonStyle(.borderless)
-                .labelStyle(.iconOnly)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 .help("Change Colour")
+                .accessibilityLabel("Change Colour")
                 .arktraceAccessibleTarget()
-                Text(time(flag.timestampNs))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+
                 Spacer()
-                Button("Remove", role: .destructive, action: remove)
-                    .arktraceAccessibleTarget()
+
+                Button("Remove", role: .destructive) {
+                    didRemove = true
+                    remove()
+                }
+                .controlSize(.small)
+                .arktraceAccessibleTarget()
             }
         }
         .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-        .overlay {
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
-        }
-        .shadow(radius: 10, y: 3)
         .onExitCommand(perform: dismiss)
         .task {
-            // Let the field enter the hierarchy before requesting focus, and
-            // abandon the request if a different editor has replaced it.
             await Task.yield()
             guard !Task.isCancelled else { return }
             fieldIsFocused = true
         }
-        // Whatever was typed is the tag, whether it was committed with Return
-        // or the editor was simply put away.
-        .onDisappear { rename(text) }
+        .onDisappear {
+            guard !didRemove else { return }
+            rename(text)
+        }
     }
 
     private func submit() {

@@ -4,31 +4,51 @@ import ArkTraceRendering
 import SwiftUI
 
 struct TraceLicensesView: View {
-    /// Loaded lazily off the main actor when the tab first appears. Reading
-    /// the bundled license text used to happen in property initializers,
-    /// which ran as soon as the Settings `TabView` materialized its tabs.
     @State private var productLicense: String?
     @State private var notice: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Open Source Licenses")
-                .font(.title2.weight(.semibold))
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Open Source Licenses")
+                    .font(.headline)
+                Spacer()
+                WorkbenchPillBadge(
+                    text: String(localized: "14 reviewed components"),
+                    symbol: "checkmark.shield",
+                    tone: .ok
+                )
+            }
+
             Text("ArkTrace includes a pinned TraceStreamer build and its reviewed source closure.")
+                .font(WorkbenchFont.secondary)
                 .foregroundStyle(.secondary)
+
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("ArkTrace — MIT License").font(.headline)
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("ArkTrace — MIT License")
+                        .font(WorkbenchFont.bodyMedium)
                     Text(productLicense ?? "Loading license…")
                     Divider()
-                    Text("Third-Party Notices").font(.headline)
+                    Text("Third-Party Notices")
+                        .font(WorkbenchFont.bodyMedium)
                     Text(notice ?? "Loading notices…")
                 }
+                .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
-                .font(.body.monospaced())
+                .font(WorkbenchFont.monospacedDense)
+            }
+            .background(
+                Color(nsColor: .controlBackgroundColor),
+                in: RoundedRectangle(cornerRadius: WorkbenchMetrics.cornerRadius)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: WorkbenchMetrics.cornerRadius)
+                    .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
             }
             .accessibilityLabel(Text(.arkTraceAndThirdPartyLicenseNotices))
+
             HStack {
                 Button("Show License Files in Finder") {
                     guard let url = Bundle.main.resourceURL?
@@ -38,11 +58,9 @@ struct TraceLicensesView: View {
                 }
                 .arktraceAccessibleTarget()
                 Spacer()
-                Text("14 reviewed components")
-                    .foregroundStyle(.secondary)
             }
         }
-        .padding()
+        .padding(16)
         .task {
             guard productLicense == nil else { return }
             async let license = Self.loadTextResource(
