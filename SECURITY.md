@@ -21,7 +21,7 @@ channel. There is no public security mailing list.
 
 ## What to include
 
-- affected component (macOS app, `arktrace` CLI, Windows CLI, capture, parser
+- affected component (macOS app, `arktrace` CLI, capture, parser
   pin, or a contract)
 - the full git commit you ran
 - the impact you can already demonstrate, at a high level

@@ -1,10 +1,5 @@
 # ArkTrace 设计文档
 
-2026-10-02 起的目标架构与实施顺序见
-[共享 Rust 内核迁移设计](../archive/RUST_CORE_MIGRATION_DESIGN.md) 和
-[迁移任务](../archive/RUST_CORE_MIGRATION_TASKS.md)。本文件保留当前 Swift 实现的设计依据；
-迁移时按实际交付同步相关章节，不把目标架构当作已实现状态。
-
 > 用途：架构与设计依据；Agent 执行入口见 [AGENTS.md](../../AGENTS.md)
 >
 > 初始设计版本：0.1b。初稿日期：2026-08-12；下列日期、pin 与实现注记保留各次变更的历史语境。
@@ -248,13 +243,6 @@ ArkTraceApp        → Core + Analysis + Rendering + AppSupport + Capture
 需要报告 parser identity 与 SQLite runtime 事实，`--no-cache` 需要选择 storage
 policy；这些都不经过 `Runtime` 的 session 编排。
 
-上述图保留 Swift reference 路径。2026-10-06 的 Rust SDK 图增加条件依赖：
-`ArkTraceRendering → ArkTraceRustRuntime + CArkTrace`，`ArkTraceRustRuntime → Core + CArkTrace`，
-`ArkTraceAppSupport → ArkTraceRustRuntime`。Rendering 从注入的 repository 获取 Rust
-immutable snapshot，复制到有界平台 scene；parser/SQLite/Session 的 owner 仍在 Rust，
-不引入 Swift Parser/Store 或 Capture 依赖。真实生产接线及剩余验收见
-[原生渲染记录](../migration-runs/AT-RUST-011-013-2026-10-06-native-rendering.md)。
-
 `ArkTraceAppSupport` 本身不拥有产品身份。组合根必须用 `TraceProductConfiguration`
 一次性固定 bundle URL、cache/staging 兄弟目录、最近文档 preferences key、signpost
 subsystem 与 bundle 内 parser/manifest 的相对位置。`TraceDocumentController()` 只是
@@ -273,14 +261,10 @@ ArkTrace/
 ├── README.md
 ├── LICENSE
 ├── Package.swift
-├── api/                     # 机器契约、共享向量
-│   └── bindings/            # C / C# / Swift FFI 绑定与 ffi-layouts.json
+├── api/                     # 机器契约与共享测试向量
 ├── apple/ArkTrace.xcodeproj
 ├── apple/Apps/
 │   └── ArkTraceApp/
-├── rust/
-│   ├── crates/
-│   └── fuzz/                # 独立 cargo-fuzz workspace
 ├── sources/
 │   ├── ArkTraceCore/
 │   ├── ArkTraceParser/
@@ -307,8 +291,7 @@ ArkTrace/
 │       ├── ArkTraceAppSupportTests/
 │       ├── ArkTraceCaptureTests/
 │       ├── ArkTraceCLITests/
-│       ├── ArkTraceIntegrationTests/
-│       └── ArkTraceRustRuntimeTests/
+│       └── ArkTraceIntegrationTests/
 ├── third_party/
 │   └── trace-streamer/
 ├── hack/

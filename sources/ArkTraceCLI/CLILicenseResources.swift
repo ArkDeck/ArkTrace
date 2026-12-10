@@ -15,9 +15,9 @@ package enum CLILicenseResources {
     package static let componentCount = 14
     package static let buildToolCount = 2
     package static let licenseFileCount = 18
-    static let noticeByteCount = 3_092
+    static let noticeByteCount = 2_645
     static let noticeSHA256 =
-        "580c55efcd20e197a59e343e9ab232a47df7dce614408f19bfcdbb032e401cd0"
+        "6fc9eeb1865fc33f4bd78afeb56f8fdad21a7d7878ddfd0d49bcc8be5fbc16df"
 
     package static func noticeData() throws -> Data {
         let url = try resourceURL(named: "THIRD_PARTY_NOTICES", extension: "md")

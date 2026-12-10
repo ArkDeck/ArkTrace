@@ -12,22 +12,28 @@ final class NativeAppBootstrap {
     private(set) var controller: TraceDocumentController?
     private(set) var failure: TraceAppErrorPresentation?
     private(set) var shutdownRequested = false
-    @ObservationIgnored private var runtime: TraceRustProductRuntime?
+    @ObservationIgnored private let bundleURL: URL
     @ObservationIgnored private var startupTask: Task<Void, Never>?
     @ObservationIgnored private var stopTask: Task<Void, any Error>?
     @ObservationIgnored private var pendingURL: URL?
 
+    init(bundleURL: URL = Bundle.main.bundleURL) {
+        self.bundleURL = bundleURL
+    }
+
     func start() {
-        guard phase == .preparing, startupTask == nil, runtime == nil, !shutdownRequested else { return }
+        guard phase == .preparing, startupTask == nil, controller == nil, !shutdownRequested else { return }
+        let bundleURL = self.bundleURL
         startupTask = Task { [self] in
             defer { startupTask = nil }
             do {
-                let product = try await TraceRustProductRuntime.createBundled()
-                runtime = product
-                // A racing stop owns the newly created runtime and joins this
-                // task before drain. It cannot be orphaned or published late.
+                let configuration = try await TraceProductConfiguration.prepareArkTraceForAppStartup(
+                    bundleURL: bundleURL
+                )
+                // A racing stop joins this task before closing the controller;
+                // cancellation cannot publish a late controller after Quit.
                 guard !shutdownRequested, !Task.isCancelled else { return }
-                let controller = product.makeDocumentController()
+                let controller = TraceDocumentController(configuration: configuration)
                 self.controller = controller
                 phase = .ready
                 if let pendingURL { self.pendingURL = nil; controller.open(pendingURL) }
@@ -40,7 +46,7 @@ final class NativeAppBootstrap {
     }
 
     func retryStartup() {
-        guard phase == .failed, !shutdownRequested, runtime == nil, startupTask == nil else { return }
+        guard phase == .failed, !shutdownRequested, controller == nil, startupTask == nil else { return }
         failure = nil
         phase = .preparing
         start()
@@ -66,17 +72,14 @@ final class NativeAppBootstrap {
         let task = Task { [self] in
             defer { stopTask = nil }
             await starting?.value
-            var failureError: (any Error)?
-            do { try await controller?.closeForProductShutdown() } catch { failureError = error }
-            // Saving failure still requires native drain and lease release.
-            do { try await runtime?.shutdown() } catch { failureError = error }
-            if let error = failureError {
+            do {
+                try await controller?.closeForProductShutdown()
+            } catch {
                 failure = Self.presentation(error, stage: .openingDatabase)
                 phase = .failed
                 throw error
             }
             controller = nil
-            runtime = nil
             failure = nil
             phase = .stopped
         }

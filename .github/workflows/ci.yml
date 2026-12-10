@@ -16,13 +16,14 @@ name: CI
 #                (fail closed: unknown paths, planner/workflow changes, or an
 #                unresolvable base select every lane) and runs the planner's
 #                own unit tests so the gate cannot rot silently.
-#   swiftpm    - build (warnings are failures) + full test suite + skip audit.
+#   swiftpm    - build (warnings are failures) + full test suite + API baseline
+#                + skip audit.
 #   app        - unsigned Xcode app build + bundle document-type checks; only
 #                where the pinned parser bytes exist, and any parser found on
 #                the runner is re-verified against the manifest SHA first.
-#   contracts  - offline release gates (licenses, TraceStreamer lock, palette
-#                measurements, phase6 evidence, CLI distribution contract,
-#                planner tests).
+#   contracts  - offline release gates (licenses, TraceStreamer lock, ArkDeck
+#                and API contracts, palette measurements, phase6 evidence,
+#                distribution and planner tests).
 #   ci-required- the single stable check for branch protection. It fails when
 #                any planned lane failed or was skipped, so skipped jobs can
 #                never drift past protection.
@@ -72,8 +73,6 @@ jobs:
       lane_swiftpm: ${{ steps.plan.outputs.lane_swiftpm }}
       lane_app: ${{ steps.plan.outputs.lane_app }}
       lane_contracts: ${{ steps.plan.outputs.lane_contracts }}
-      lane_rust_macos: ${{ steps.plan.outputs.lane_rust_macos }}
-      lane_rust_windows: ${{ steps.plan.outputs.lane_rust_windows }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -221,14 +220,14 @@ jobs:
             --skip 'ArkTraceCLITests\.ProductionCommandExecutorTests/testRealFixtureRunsAllEightCommandsInHumanAndMachineModes' \
             2>&1 | tee test.log
 
-      # Skips are expected here only because the pinned parser is absent. A
-      # skip from any other target means a test started opting out for a
-      # reason this environment does not explain, which must not pass quietly.
       # Compiles the out-of-package consumer that pins the promised public
       # API; a tightened access level that would break the app fails here.
       - name: API baseline (out-of-package consumer)
         run: sh hack/test_api_baseline.sh
 
+      # Skips are expected here only because the pinned parser is absent. A
+      # skip from any other target means a test started opting out for a
+      # reason this environment does not explain, which must not pass quietly.
       - name: Reject unexpected skips
         run: |
           skipped=$(grep -c "' skipped (" test.log || true)
@@ -293,15 +292,6 @@ jobs:
           fi
           echo "DEVELOPER_DIR=$PINNED_DEVELOPER_DIR" >> "$GITHUB_ENV"
 
-      - name: Install exact Rust toolchain for the native App
-        run: rustup toolchain install 1.99.0 --profile minimal
-
-      - name: Set external native build caches
-        run: |
-          echo "ARKTRACE_CARGO_CACHE_ROOT=$RUNNER_TEMP/arktrace-app-cargo" >> "$GITHUB_ENV"
-          echo "ARKTRACE_RUST_SDK_CACHE_ROOT=$RUNNER_TEMP/arktrace-app-sdk" >> "$GITHUB_ENV"
-          echo "ARKTRACE_NATIVE_APP_INPUT_CACHE_ROOT=$RUNNER_TEMP/arktrace-app-inputs" >> "$GITHUB_ENV"
-
       # Never trust a parser binary that appears on the runner (self-hosted
       # leftovers, restored artifacts): re-verify its bytes against the pinned
       # manifest before letting the copy phase embed it in the bundle. The
@@ -349,13 +339,12 @@ jobs:
             xcobj-v2-${{ runner.os }}-${{ runner.arch }}-xcode27.0-
 
       # The app target lives in the Xcode project, outside the SwiftPM graph,
-      # so `swift build` never compiles it. The runner builds the production
-      # Rust SDK/helper and stages the locked parser into the bundle, so
-      # it cannot build at all without that binary. These steps therefore run
-      # only where it is present -- a self-hosted runner, or a hosted one that
-      # restored it (and re-passed the manifest check above). On a stock
-      # hosted runner they are skipped, and test_phase3_batch1.sh remains the
-      # place this is enforced.
+      # so `swift build` never compiles it. The copy phase embeds the locked
+      # parser into the bundle, so it cannot build at all without that binary.
+      # These steps therefore run only where it is present -- a self-hosted
+      # runner, or a hosted one that restored it (and re-passed the manifest
+      # check above). On a stock hosted runner they are skipped, and
+      # test_phase3_batch1.sh remains the place this is enforced.
       #
       # AppDistributionTests still binds Info.plist to
       # ArkTraceAppDistribution.supportedTraceExtensions on every run, so the
@@ -432,147 +421,19 @@ jobs:
       - name: Offline release gates
         run: |
           hack/verify_licenses.sh
+          hack/test_license_verifier.sh
           hack/verify_trace_streamer_lock.sh
+          python3 hack/verify_arkdeck_contract.py --check
           hack/verify_palette.py --report
           python3 hack/test_palette_verifier.py
           hack/test_phase6.sh
+          hack/test_phase3_distribution_contract.sh
           sh hack/test_ci_plan.sh
           python3 hack/test_run_swiftpm.py
           python3 hack/test_run_xcodebuild.py
-          python3 hack/test_native_app_resources.py
-          python3 hack/test_run_cargo.py
-          python3 hack/test_cargo_cache.py
-          python3 hack/test_windows_cli_distribution_contract.py
-          python3 hack/test_stage_macos_rust_sdk.py
           python3 hack/verify_migration_contracts.py
           python3 hack/test_migration_contracts.py
           sh hack/test_scheduled_ci_alert.sh
-          python3 -m unittest discover -s hack/rollback_conformance -p 'test_*.py'
-
-  rust-macos:
-    name: Rust macOS native
-    needs: plan
-    if: needs.plan.outputs.lane_rust_macos == 'true'
-    runs-on: xcode-27
-    timeout-minutes: 20
-    env:
-      ARKTRACE_EXPECT_NATIVE_HOST: macos-arm64
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          lfs: true
-      - name: Select pinned Xcode
-        run: |
-          if [ ! -d "$PINNED_DEVELOPER_DIR" ]; then
-            echo "::error::pinned Xcode 27 is absent; refusing another SDK"
-            exit 1
-          fi
-          echo "DEVELOPER_DIR=$PINNED_DEVELOPER_DIR" >> "$GITHUB_ENV"
-      - name: Install exact Rust toolchain
-        run: rustup toolchain install 1.99.0 --profile minimal --component rustfmt --component clippy
-      - name: Set external Cargo cache
-        run: echo "ARKTRACE_CARGO_CACHE_ROOT=$RUNNER_TEMP/arktrace-cargo" >> "$GITHUB_ENV"
-      - name: Format, architecture, licenses and contract checks
-        run: |
-          python3 hack/run-cargo.py fmt --all -- --check
-          python3 hack/verify_migration_contracts.py
-          python3 hack/test_migration_contracts.py
-          python3 hack/verify_rust_workspace.py
-          python3 hack/generate_ffi_bindings.py --check
-      - name: Build, lint and native tests
-        run: |
-          python3 hack/run-cargo.py build --workspace
-          python3 hack/run-cargo.py clippy --workspace --all-targets --all-features -- -D warnings
-          python3 hack/run-cargo.py test --workspace --all-features
-          python3 hack/run-cargo.py run --bin arktrace-migration-smoke
-          python3 hack/test_viewer_json_roundtrip.py
-          python3 hack/test_ffi_contract.py
-
-      - name: Compile package-external async Swift SDK consumer
-        env:
-          ARKTRACE_RUST_SDK_CACHE_ROOT: ${{ runner.temp }}/arktrace-sdk-artifacts
-          ARKTRACE_RUST_SDK_CONSUMER_CACHE_ROOT: ${{ runner.temp }}/arktrace-sdk-consumer
-        run: |
-          python3 hack/build_macos_rust_sdk.py --fixtures > sdk-artifact.json
-          export ARKTRACE_RUST_XCFRAMEWORK="$(python3 -c 'import json; print(json.load(open("sdk-artifact.json"))["xcframework"])')"
-          python3 hack/test_native_sdk_cache.py --cache-root "${{ runner.temp }}/arktrace-sdk-cache-contract" > sdk-cache-contract.json
-          python3 hack/test_macos_rust_sdk.py --build-only > sdk-consumer.json
-          ARKTRACE_EVENT_ORACLE_CACHE_ROOT="${{ runner.temp }}/arktrace-event-reference" python3 hack/test_macos_event_sdk.py --reference-build-only > sdk-event-reference.json
-          ARKTRACE_EVENT_ORACLE_CACHE_ROOT="${{ runner.temp }}/arktrace-density-reference" python3 hack/test_macos_density_sdk.py --reference-build-only > sdk-density-reference.json
-          ARKTRACE_EVENT_ORACLE_CACHE_ROOT="${{ runner.temp }}/arktrace-batch-reference" python3 hack/test_macos_batch_sdk.py --reference-build-only > sdk-batch-reference.json
-          ARKTRACE_EVENT_ORACLE_CACHE_ROOT="${{ runner.temp }}/arktrace-deadline-reference" python3 hack/test_macos_deadline_sdk.py --reference-build-only > sdk-deadline-reference.json
-          ARKTRACE_EVENT_ORACLE_CACHE_ROOT="${{ runner.temp }}/arktrace-repository-reference" python3 hack/test_macos_repository_sdk.py --reference-build-only > sdk-repository-reference.json
-          echo 'SDK compile-only; real parser lifecycle/parity acceptance is a separate native gate.'
-
-      - name: Upload Swift SDK compile receipts
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: swift-sdk-compile-receipts
-          path: |
-            sdk-artifact.json
-            sdk-cache-contract.json
-            sdk-consumer.json
-            sdk-event-reference.json
-            sdk-density-reference.json
-            sdk-batch-reference.json
-            sdk-deadline-reference.json
-            sdk-repository-reference.json
-            ${{ runner.temp }}/arktrace-event-reference/reference-build.log
-            ${{ runner.temp }}/arktrace-density-reference/reference-build.log
-            ${{ runner.temp }}/arktrace-batch-reference/reference-build.log
-            ${{ runner.temp }}/arktrace-deadline-reference/reference-build.log
-            ${{ runner.temp }}/arktrace-sdk-consumer/sdk-build.log
-            ${{ runner.temp }}/arktrace-sdk-consumer/consumer-build.log
-            ${{ runner.temp }}/arktrace-sdk-consumer/sdk-unit-tests.log
-            ${{ runner.temp }}/arktrace-sdk-consumer/*.invalid.log
-            ${{ runner.temp }}/arktrace-sdk-cache-contract/compiler-contract-logs/*.log
-          if-no-files-found: ignore
-          retention-days: 7
-
-  rust-windows:
-    name: Rust Windows native
-    needs: plan
-    if: needs.plan.outputs.lane_rust_windows == 'true'
-    runs-on: windows-2025
-    timeout-minutes: 20
-    env:
-      ARKTRACE_EXPECT_NATIVE_HOST: windows-x64
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          lfs: true
-      - name: Install exact Rust toolchain
-        run: rustup toolchain install 1.99.0 --profile minimal --component rustfmt --component clippy
-      - name: Install C# consumer SDK
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '8.0.x'
-      - name: Set external Cargo cache
-        shell: pwsh
-        run: '"ARKTRACE_CARGO_CACHE_ROOT=$env:RUNNER_TEMP/arktrace-cargo" >> $env:GITHUB_ENV'
-      - name: Format, architecture, licenses and contract checks
-        # Bash propagates every native command failure in these multi-command steps.
-        shell: bash
-        run: |
-          python hack/run-cargo.py fmt --all -- --check
-          python hack/verify_migration_contracts.py
-          python hack/test_migration_contracts.py
-          python hack/verify_rust_workspace.py
-          python hack/generate_ffi_bindings.py --check
-      - name: Build, lint and native tests
-        shell: bash
-        run: |
-          python hack/run-cargo.py build --workspace
-          python hack/run-cargo.py clippy --workspace --all-targets --all-features -- -D warnings
-          python hack/run-cargo.py test --workspace --all-features
-          python hack/run-cargo.py run --bin arktrace-migration-smoke
-          python hack/test_viewer_json_roundtrip.py
-          python hack/test_ffi_contract.py
-
-      - name: Windows production acceptance guard regressions
-        shell: pwsh
-        run: ./hack/Test-WindowsProductionAcceptanceContract.ps1
 
   # The single required check for branch protection. It runs always, and it
   # fails when a planned lane failed, was cancelled, or was skipped despite
@@ -580,7 +441,7 @@ jobs:
   # protection.
   ci-required:
     name: CI required
-    needs: [plan, swiftpm, app, contracts, rust-macos, rust-windows]
+    needs: [plan, swiftpm, app, contracts]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -612,8 +473,6 @@ jobs:
           check swiftpm "${{ needs.plan.outputs.lane_swiftpm }}" "${{ needs.swiftpm.result }}"
           check app "${{ needs.plan.outputs.lane_app }}" "${{ needs.app.result }}"
           check contracts "${{ needs.plan.outputs.lane_contracts }}" "${{ needs.contracts.result }}"
-          check rust-macos "${{ needs.plan.outputs.lane_rust_macos }}" "${{ needs.rust-macos.result }}"
-          check rust-windows "${{ needs.plan.outputs.lane_rust_windows }}" "${{ needs.rust-windows.result }}"
           if [ "$failures" -gt 0 ]; then
             exit 1
           fi
@@ -727,7 +586,7 @@ jobs:
   # pull requests.
   scheduled-failure-alert:
     name: Alert on scheduled failure
-    needs: [plan, swiftpm, app, contracts, rust-macos, rust-windows, benchmark-slow, ci-required]
+    needs: [plan, swiftpm, app, contracts, benchmark-slow, ci-required]
     if: always() && github.event_name == 'schedule' && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -747,15 +606,11 @@ jobs:
           ALERT_SWIFTPM: ${{ needs.swiftpm.result }}
           ALERT_APP: ${{ needs.app.result }}
           ALERT_CONTRACTS: ${{ needs.contracts.result }}
-          ALERT_RUST_MACOS: ${{ needs.rust-macos.result }}
-          ALERT_RUST_WINDOWS: ${{ needs.rust-windows.result }}
           ALERT_BENCHMARK: ${{ needs.benchmark-slow.result }}
           ALERT_REQUIRED: ${{ needs.ci-required.result }}
           ALERT_LANE_SWIFTPM: ${{ needs.plan.outputs.lane_swiftpm }}
           ALERT_LANE_APP: ${{ needs.plan.outputs.lane_app }}
           ALERT_LANE_CONTRACTS: ${{ needs.plan.outputs.lane_contracts }}
-          ALERT_LANE_RUST_MACOS: ${{ needs.plan.outputs.lane_rust_macos }}
-          ALERT_LANE_RUST_WINDOWS: ${{ needs.plan.outputs.lane_rust_windows }}
         run: |
           set -eu
           failed=""
@@ -782,8 +637,6 @@ jobs:
           consider "$ALERT_SWIFTPM" "$ALERT_LANE_SWIFTPM" swiftpm
           consider "$ALERT_APP" "$ALERT_LANE_APP" app
           consider "$ALERT_CONTRACTS" "$ALERT_LANE_CONTRACTS" contracts
-          consider "$ALERT_RUST_MACOS" "$ALERT_LANE_RUST_MACOS" rust-macos
-          consider "$ALERT_RUST_WINDOWS" "$ALERT_LANE_RUST_WINDOWS" rust-windows
           case "$ALERT_BENCHMARK" in
             success) ;;
             *) add benchmark-slow ;;

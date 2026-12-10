@@ -137,13 +137,13 @@ class RunSwiftPMTests(unittest.TestCase):
             "public let value = 2\n",
         )
 
-    def test_source_sync_preserves_nested_native_staging(self) -> None:
+    def test_source_sync_excludes_ignored_files_and_cleans_stale_entries(self) -> None:
         temporary = Path(self.enterContext(tempfile.TemporaryDirectory()))
         script, source = self.make_repo(
             temporary / "repo", "public let value = 1\n", 1_700_000_000
         )
         repository = script.parent.parent
-        (repository / ".gitignore").write_text(".arktrace-native/\nignored/\n")
+        (repository / ".gitignore").write_text("ignored/\n")
         ignored = repository / "ignored"
         ignored.mkdir()
         (ignored / "source.txt").write_text("ignored source\n")
@@ -152,24 +152,6 @@ class RunSwiftPMTests(unittest.TestCase):
         first = self.invoke(script, cache_root, swift, "build")
         self.assertEqual(first.returncode, 0, first.stderr)
 
-        staging = cache_root / "workspace/.arktrace-native/identity"
-        members = {
-            "receipt.json": b"registered receipt",
-            "CArkTrace.xcframework/Info.plist": b"registered manifest",
-            "CArkTrace.xcframework/macos-arm64/libarktrace_ffi.a": b"registered library",
-            "CArkTrace.xcframework/macos-arm64/Headers/arktrace_ffi.h": b"registered header",
-        }
-        original = {}
-        for relative, content in members.items():
-            path = staging / relative
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(content)
-            path.chmod(0o400)
-            original[relative] = path.stat()
-        # Source-owned ignored files must not populate the managed SDK tree.
-        alien = repository / ".arktrace-native/alien"
-        alien.mkdir(parents=True)
-        (alien / "unverified.a").write_bytes(b"unverified source artifact")
         stale = cache_root / "workspace/ignored/stale.txt"
         stale.parent.mkdir(exist_ok=True)
         stale.write_text("stale ignored mirror\n")
@@ -177,15 +159,7 @@ class RunSwiftPMTests(unittest.TestCase):
 
         second = self.invoke(script, cache_root, swift, "build")
         self.assertEqual(second.returncode, 0, second.stderr)
-        for relative, content in members.items():
-            path = staging / relative
-            self.assertTrue(path.is_file(), relative)
-            self.assertEqual(path.read_bytes(), content)
-            current = path.stat()
-            self.assertEqual(current.st_ino, original[relative].st_ino)
-            self.assertEqual(current.st_mtime_ns, original[relative].st_mtime_ns)
-            self.assertEqual(current.st_mode, original[relative].st_mode)
-        self.assertFalse((cache_root / "workspace/.arktrace-native/alien").exists())
+        self.assertFalse((cache_root / "workspace/ignored/source.txt").exists())
         self.assertFalse(stale.exists())
         self.assertEqual(
             (cache_root / "workspace/sources/Example/Example.swift").read_text(),

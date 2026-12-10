@@ -29,7 +29,7 @@ body:
     id: surface
     attributes:
       label: Surface
-      description: macOS app, arktrace CLI, Windows CLI, capture, or a contract file.
+      description: macOS app, arktrace CLI, capture, or a contract file.
     validations:
       required: true
   - type: input

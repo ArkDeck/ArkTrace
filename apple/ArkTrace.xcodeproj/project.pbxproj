@@ -334,12 +334,8 @@
 			buildActionMask = 2147483647;
 			files = ();
 			inputPaths = (
-				"$(SRCROOT)/../.arktrace-native/AppInputs/Helpers/trace_streamer",
-				"$(SRCROOT)/../.arktrace-native/AppInputs/Helpers/arktrace-host-process",
-				"$(SRCROOT)/../.arktrace-native/AppInputs/ArkTraceRuntime/manifest.json",
-				"$(SRCROOT)/../.arktrace-native/AppInputs/receipt.json",
-				"$(SRCROOT)/../hack/copy_native_app_resources.py",
-				"$(SRCROOT)/../.arktrace-native/AppInputs/TraceStreamer/manifest.json",
+				"$(SRCROOT)/../third_party/trace-streamer/macx/trace_streamer",
+				"$(SRCROOT)/../third_party/trace-streamer/macx/manifest.json",
 				"$(SRCROOT)/../LICENSE",
 				"$(SRCROOT)/../THIRD_PARTY_NOTICES.md",
 				"$(SRCROOT)/../third_party/trace-streamer/license-inventory.json",
@@ -348,8 +344,6 @@
 			name = "Copy Pinned TraceStreamer Bytes";
 			outputPaths = (
 				"$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/trace_streamer",
-				"$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/arktrace-host-process",
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ArkTraceRuntime/manifest.json",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/TraceStreamer/manifest.json",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/LICENSE",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/THIRD_PARTY_NOTICES.md",
@@ -358,7 +352,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\npython3 \"${SRCROOT}/../hack/copy_native_app_resources.py\" --inputs \"${SRCROOT}/../.arktrace-native/AppInputs\" --bundle \"${TARGET_BUILD_DIR}/${WRAPPER_NAME}\"\nresources=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nhelpers=\"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers\"\nmanifest_dir=\"${resources}/TraceStreamer\"\n/bin/mkdir -p \"${helpers}\" \"${manifest_dir}\"\n/usr/bin/ditto --noqtn \"${SRCROOT}/../LICENSE\" \"${resources}/LICENSE\"\n/usr/bin/ditto --noqtn \"${SRCROOT}/../THIRD_PARTY_NOTICES.md\" \"${resources}/THIRD_PARTY_NOTICES.md\"\n/usr/bin/ditto --noqtn \"${SRCROOT}/../third_party/trace-streamer/license-inventory.json\" \"${resources}/license-inventory.json\"\n/bin/rm -rf \"${resources}/Licenses\"\n/usr/bin/ditto --noqtn \"${SRCROOT}/../third_party/trace-streamer/LICENSES\" \"${resources}/Licenses\"\n/bin/chmod 644 \"${manifest_dir}/manifest.json\" \"${resources}/LICENSE\" \"${resources}/THIRD_PARTY_NOTICES.md\" \"${resources}/license-inventory.json\"\n";
+			shellScript = "set -eu\nresources=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nhelpers=\"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers\"\nmanifest_dir=\"${resources}/TraceStreamer\"\n/bin/mkdir -p \"${helpers}\" \"${manifest_dir}\"\n/usr/bin/ditto --noqtn \"${SRCROOT}/../third_party/trace-streamer/macx/trace_streamer\" \"${helpers}/trace_streamer\"\n/usr/bin/ditto --noqtn \"${SRCROOT}/../third_party/trace-streamer/macx/manifest.json\" \"${manifest_dir}/manifest.json\"\n/usr/bin/ditto --noqtn \"${SRCROOT}/../LICENSE\" \"${resources}/LICENSE\"\n/usr/bin/ditto --noqtn \"${SRCROOT}/../THIRD_PARTY_NOTICES.md\" \"${resources}/THIRD_PARTY_NOTICES.md\"\n/usr/bin/ditto --noqtn \"${SRCROOT}/../third_party/trace-streamer/license-inventory.json\" \"${resources}/license-inventory.json\"\n/bin/rm -rf \"${resources}/Licenses\"\n/usr/bin/ditto --noqtn \"${SRCROOT}/../third_party/trace-streamer/LICENSES\" \"${resources}/Licenses\"\n/bin/chmod 755 \"${helpers}/trace_streamer\"\n/bin/chmod 644 \"${manifest_dir}/manifest.json\" \"${resources}/LICENSE\" \"${resources}/THIRD_PARTY_NOTICES.md\" \"${resources}/license-inventory.json\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

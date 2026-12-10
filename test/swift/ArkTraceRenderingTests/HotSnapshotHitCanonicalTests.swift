@@ -79,7 +79,7 @@ final class HotSnapshotHitCanonicalTests: XCTestCase, @unchecked Sendable {
         }
     }
 
-    private static var fixtures: URL { URL(fileURLWithPath: ProcessInfo.processInfo.environment["ARKTRACE_N27_FIXTURES"] ?? URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("rust/crates/arktrace-viewer/tests/fixtures/hot-snapshot-hit").path) }
+    private static var fixtures: URL { URL(fileURLWithPath: ProcessInfo.processInfo.environment["ARKTRACE_N27_FIXTURES"] ?? URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("test/fixtures/rendering/hot-snapshot-hit").path) }
     private static func object<T: Encodable>(_ v:T) throws -> Any { try JSONSerialization.jsonObject(with:JSONEncoder().encode(v)) }
     @MainActor private func canonical(_ name:String) async throws {
         let deadline = ContinuousClock.now.advanced(by:.seconds(12))

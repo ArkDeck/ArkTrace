@@ -78,7 +78,7 @@ final class HotWireRenderFactsCanonicalTests: XCTestCase, @unchecked Sendable {
         }
         return URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("rust/crates/arktrace-viewer/tests/fixtures/hot-wire-render-facts")
+            .appendingPathComponent("test/fixtures/rendering/hot-wire-render-facts")
     }
     private static func object<T: Encodable>(_ value: T) throws -> Any {
         try JSONSerialization.jsonObject(with: JSONEncoder().encode(value), options: [.fragmentsAllowed])

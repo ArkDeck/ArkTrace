@@ -2,8 +2,7 @@
 
 > Product spec: docs/design/SPECIFICATION.md
 > Living specs: openspec/specs/
-> Declared delivery: macOS 26+, Apple silicon, native App and CLI
-> Windows x64 CLI: in-tree native port; it does not add a second behavior spec or a GUI
+> Declared delivery: macOS 26+, Apple silicon, pure Swift (Swift 6.4 / language mode 6) native App and CLI
 
 平台工程、签名和发布证据写在 `docs/guides/`，不写进能力 spec。未验证的组合不得声称支持。
 

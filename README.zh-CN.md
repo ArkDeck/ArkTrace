@@ -4,7 +4,6 @@
 
 [![CI](https://github.com/ArkDeck/ArkTrace/actions/workflows/ci.yml/badge.svg)](https://github.com/ArkDeck/ArkTrace/actions/workflows/ci.yml)
 [![Swift](https://img.shields.io/badge/Swift-6.4-F05138?logo=swift&logoColor=white)](Package.swift)
-[![Rust](https://img.shields.io/badge/Rust-1.99.0-000000?logo=rust)](rust/rust-toolchain.toml)
 [![Platform](https://img.shields.io/badge/platform-macOS%2026%2B%20·%20Apple%20silicon-blue?logo=apple)](docs/guides/APP_DISTRIBUTION.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -25,9 +24,8 @@ ArkTrace 属于 [ArkDeck 组织](https://github.com/ArkDeck)。[ArkDeck](https:/
 
 ArkTrace 仍在开发中，没有打过 tag 的发布版本，也没有发布的安装包，请从源码构建。
 
-- Swift 产品（App、CLI 与库）已通过 Phase 0–7 的验证门，其中包括在 DAYU 200 真机上闭合的一次调试闭环。任务索引见 [docs/archive/TASKS.md](docs/archive/TASKS.md)，最终报告见 [docs/archive/PHASE_6_VERIFICATION.md](docs/archive/PHASE_6_VERIFICATION.md)。
-- 共享引擎正在迁入 [`rust/`](rust/) 中的 Rust 工作区（精确 Rust 1.99.0、edition 2024，目标为 macOS arm64 与 Windows x64）。见 [rust/README.md](rust/README.md) 与 [docs/archive/RUST_CORE_MIGRATION_TASKS.md](docs/archive/RUST_CORE_MIGRATION_TASKS.md)。
-- macOS App 需要 Apple silicon 与 macOS 26 及以上。Windows x64 CLI 在原生 Windows CI 车道上构建和测试，它不替代 macOS App。
+- 纯 Swift 产品（App、CLI 与库）已通过 Phase 0–7 的验证门，其中包括在 DAYU 200 真机上闭合的一次调试闭环。任务索引见 [docs/archive/TASKS.md](docs/archive/TASKS.md)，最终报告见 [docs/archive/PHASE_6_VERIFICATION.md](docs/archive/PHASE_6_VERIFICATION.md)。
+- ArkTrace 面向 Apple silicon 与 macOS 26 及以上平台（Swift 6.4 / Swift language mode 6）。
 
 已知限制：采集需要 OpenHarmony SDK `hdc`、已连接设备和设备侧 `hiprofiler_cmd`。查看器不画 irq / hilog / syscall 泳道（这几张表在目前核对过的每个真机库里都是 0 行），不提供用户自定义配色，区间统计也还没有 min/avg/max 分位——见 [docs/archive/UPSTREAM_ALIGNMENT_AUDIT.md](docs/archive/UPSTREAM_ALIGNMENT_AUDIT.md) §10。CLI 与 ArkDeck analyzer 是 host-only，不获得设备权限。在 macOS 26 基线之前签名的分发产物基于 macOS 14 构建，仅作为历史证据保留。
 
@@ -43,7 +41,6 @@ ArkTrace 仍在开发中，没有打过 tag 的发布版本，也没有发布的
 
 - Apple silicon Mac，macOS 26 及以上
 - Xcode 27.0 与 Swift 6.4 工具链
-- Rust 工作区使用 Rust 1.99.0（[`rust/rust-toolchain.toml`](rust/rust-toolchain.toml)）
 - [Git LFS](https://git-lfs.com)，用于大型 Trace fixture 与证据文件
 - Python 3（构建与检查脚本）和 `jq`（macOS 15 起随系统提供）
 - [`just`](https://github.com/casey/just)（可选），用于根目录 [`justfile`](justfile) 中的快捷命令
@@ -82,12 +79,9 @@ swift test
 | 构建 Swift 包 | `just build-swift` | `sh hack/run-swiftpm.sh build` |
 | 测试 Swift 包 | `just test-swift` | `sh hack/run-swiftpm.sh test` |
 | 构建 macOS App | `just build-app` | `sh hack/run-xcodebuild.sh` |
-| 构建 Rust 工作区 | `just build-rust` | `python3 hack/run-cargo.py build` |
-| 测试一个 Rust crate（默认 `arktrace-cli`） | `just test-rust <crate>` | `python3 hack/run-cargo.py test -p <crate>` |
-| 格式检查、clippy、工作区依赖边 | `just lint` | 见 [`justfile`](justfile) |
+| 检查包外公开 Swift API | `just api-baseline` | `sh hack/test_api_baseline.sh` |
+| 运行离线契约与许可证检查 | `just contracts` | 见 [`justfile`](justfile) |
 | 打印当前分支的 CI 车道计划 | `just ci-plan` | `sh hack/ci_plan.sh` |
-
-缓存位置与覆盖方式见 [docs/guides/CARGO_CACHE.md](docs/guides/CARGO_CACHE.md) 与 [rust/README.md](rust/README.md)。
 
 ### 3. 用 CLI 查询 Trace
 
@@ -171,11 +165,11 @@ hack/test_phase6.sh   # 离线复核真实闭环证据
 hack/test_phase7.sh   # 上游对齐回归 + 真机 medium fixture 的 viewport 性能
 ```
 
-[CI](.github/workflows/ci.yml) 在 pull request 以及推送到 `main` 和 `agent/**` 时运行。规划脚本（[`hack/ci_plan.sh`](hack/ci_plan.sh)）按改动路径选择 SwiftPM、App、contracts、Rust macOS 与 Rust Windows 车道，`CI required` 是分支保护使用的唯一检查。托管 runner 无法构建 pinned parser，parser 集成测试在其上会 skip；phase 脚本仍是最终裁决。
+[CI](.github/workflows/ci.yml) 在 pull request 以及推送到 `main` 和 `agent/**` 时运行。规划脚本（[`hack/ci_plan.sh`](hack/ci_plan.sh)）按改动路径选择 SwiftPM、App 与 contracts 车道，`CI required` 是分支保护使用的唯一检查。托管 runner 无法构建 pinned parser，parser 集成测试在其上会 skip；phase 脚本仍是最终裁决。
 
 ## ArkDeck 集成
 
-ArkTrace 是共享 Core、Parser、Store、Runtime、Analysis 与 Rendering 模块的源码所有者。ArkDeck 使用固定 revision 的 ArkTrace 包，自己只保留 Artifact/Runtime 桥接和产品 UI。暂存了原生 Rust SDK 时，ArkDeck 通过 `TraceProductConfiguration` 用自己审阅过的 profile 组合它。
+ArkTrace 是共享 Core、Parser、Store、Runtime、Analysis 与 Rendering 模块的源码所有者。ArkDeck 通过 `TraceProductConfiguration` 使用固定 revision 的纯 Swift ArkTrace 包及其审阅过的产品 profile，自己只保留 Artifact/Runtime 桥接和产品 UI。
 
 在自动调试中，ArkDeck 通过 typed operation `analyzer.summarize-trace@1` 与 `analyzer.analyze-trace@1` 调用 pinned `arktrace` CLI——输入为 immutable Trace Artifact lease，输出为 derived analysis Artifact。两条 operation 均通过 [CLI distribution contract](docs/guides/CLI_DISTRIBUTION.md) 固定签名 tool、parser 与 JSON identity；ArkTrace 永不获得设备控制能力。细节见 [docs/guides/ARKDECK_INTEGRATION.md](docs/guides/ARKDECK_INTEGRATION.md)。
 
@@ -187,21 +181,19 @@ ArkTrace 不重写 parser，而是复用 pinned 的上游 TraceStreamer：[openh
 
 | 路径 | 内容 |
 | --- | --- |
-| [`sources/`](sources/) | Swift 包的 target：Core、Parser、Store、Runtime、Analysis、Rendering、AppSupport、Capture、CLI 以及原生运行时桥接 |
+| [`sources/`](sources/) | 纯 Swift 包的 target：Core、Parser、Store、Runtime、Analysis、Rendering、AppSupport、Capture、CLI |
 | [`apple/`](apple/) | Xcode 工程与 `ArkTraceApp` macOS App |
-| [`rust/`](rust/) | Rust 工作区：analysis、cli、contract、engine、ffi、platform、store、viewer 等 crate，以及独立的 `cargo-fuzz` 工作区 |
-| [`api/`](api/) | 语言中立的契约、向量、FFI 描述与 bindings |
+| [`api/`](api/) | 机器契约与共享测试向量 |
 | [`openspec/`](openspec/) | 当前能力的规格与变更历史 |
 | [`test/`](test/) | Swift 测试 target，以及 Trace、数据库与证据 fixture |
 | [`third_party/`](third_party/) | pinned TraceStreamer 的配方、source lock 与 license 清单 |
 | [`hack/`](hack/) | 构建、验证、打包与 CI 脚本 |
-| [`docs/`](docs/) | 设计、指南、迁移运行记录与归档 |
+| [`docs/`](docs/) | 设计、指南与历史归档 |
 
 ## 文档
 
 | 文档 | 内容 |
 |---|---|
-| [rust/README.md](rust/README.md) | Rust 工作区工具链、macOS 与 Windows host port，以及迁移状态 |
 | [docs/design/DESIGN.md](docs/design/DESIGN.md) | 产品与技术设计：证据基线、架构、域模型、TraceStreamer 集成、Renderer、ArkDeck 边界、验证门 |
 | [docs/design/CAPTURE.md](docs/design/CAPTURE.md) | App-only HDC 采集流程、预设、生命周期、安全边界与故障排查 |
 | [docs/design/SPECIFICATION.md](docs/design/SPECIFICATION.md) | 规范性需求（`AT-*`）、machine JSON contract、端到端验收场景（`AC-AT-*`）、Definition of Done |
@@ -210,8 +202,6 @@ ArkTrace 不重写 parser，而是复用 pinned 的上游 TraceStreamer：[openh
 | [docs/guides/CLI_DISTRIBUTION.md](docs/guides/CLI_DISTRIBUTION.md) | 可固定的 CLI App layout、manifest、签名/notarization、升级与回滚 |
 | [docs/guides/APP_DISTRIBUTION.md](docs/guides/APP_DISTRIBUTION.md) | ArkTrace.app 签名、notarization 与分发决策 |
 | [docs/guides/ARKDECK_INTEGRATION.md](docs/guides/ARKDECK_INTEGRATION.md) | ArkDeck 组合方式、production profile 与真实 Artifact 链路 |
-| [docs/guides/CARGO_CACHE.md](docs/guides/CARGO_CACHE.md) | Rust 构建缓存布局与限额 |
-| [docs/guides/WINDOWS_PRODUCTION_ACCEPTANCE.md](docs/guides/WINDOWS_PRODUCTION_ACCEPTANCE.md) | Windows CLI clean-host 验收 |
 | [docs/archive/TASKS.md](docs/archive/TASKS.md) | 各阶段任务索引与验证门状态 |
 | 验证报告：[Phase 1](docs/archive/PHASE_1_VERIFICATION.md) · [Phase 2](docs/archive/PHASE_2_VERIFICATION.md) · [Phase 3](docs/archive/PHASE_3_VERIFICATION.md) · [Phase 6](docs/archive/PHASE_6_VERIFICATION.md) | 各阶段证据：fixture、hash、benchmark、gate 与已知限制 |
 | [CHANGELOG.md](CHANGELOG.md) | 值得记录的变更 |

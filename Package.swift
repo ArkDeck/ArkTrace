@@ -1,6 +1,5 @@
 // swift-tools-version: 6.3
 import PackageDescription
-import Foundation
 
 // Swift 6.0 language mode on the Swift 6.4 toolchain (Xcode 27.0). Strict memory safety is
 // a per-target opt-in (SE-0458): enabled on every first-party target that owns
@@ -16,59 +15,6 @@ import Foundation
 let firstPartySwiftSettings: [SwiftSetting] = [
     .strictMemorySafety()
 ]
-
-// AT-RUST-012 development override. The published immutable URL/checksum is
-// frozen with the release artifact; there is no floating network fallback.
-let nativeSDKPath = ProcessInfo.processInfo.environment["ARKTRACE_RUST_XCFRAMEWORK"]
-let nativeSDKFixtures = ProcessInfo.processInfo.environment["ARKTRACE_RUST_SDK_FIXTURES"] == "1"
-// Native SDK cache identity. SwiftPM copies binary headers to a stable include
-// path; changing the binary target path alone can reuse stale Clang modules and
-// Swift macro initializers. Pin both compiler contexts to the immutable receipt.
-func nativeSDKBuildFingerprint(_ path: String) throws -> String {
-    let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-    let sdk = URL(fileURLWithPath: path, relativeTo: packageRoot)
-    let data = try Data(contentsOf: sdk.deletingLastPathComponent().appendingPathComponent("receipt.json"))
-    guard let receipt = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-        let files = receipt["files"] as? [[String: Any]], files.count == 4 else {
-        throw NSError(domain: "ArkTraceNativeSDK", code: 1,
-            userInfo: [NSLocalizedDescriptionKey: "Native SDK requires a complete immutable receipt"])
-    }
-    let ordered = files.sorted { ($0["relativePath"] as? String ?? "") < ($1["relativePath"] as? String ?? "") }
-    let hashes = try ordered.map { entry -> String in
-        guard let digest = entry["sha256"] as? String, digest.utf8.count == 64,
-            digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
-            throw NSError(domain: "ArkTraceNativeSDK", code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "Native SDK receipt has an invalid content digest"])
-        }
-        return digest
-    }
-    return "ARKTRACE_NATIVE_SDK_" + hashes.joined(separator: "_")
-}
-let nativeSDKFingerprint = try nativeSDKPath.map(nativeSDKBuildFingerprint)
-let nativeSDKCSettings: [CSetting] = nativeSDKFingerprint.map { [.define($0)] } ?? []
-let nativeSDKSwiftSettings: [SwiftSetting] = nativeSDKFingerprint.map { [.define($0)] } ?? []
-// End native SDK cache identity.
-let nativeAppSupportDependencies: [Target.Dependency] = nativeSDKPath == nil ? [] : ["ArkTraceRustRuntime"]
-let nativeProducts: [Product] = nativeSDKPath == nil ? [] : [
-    .library(name: "ArkTraceRustRuntime", targets: ["ArkTraceRustRuntime"])
-] + (nativeSDKFixtures ? [.executable(name: "ArkTraceRustCoreConformance", targets: ["ArkTraceRustCoreConformance"])] : [])
-let nativeTargets: [Target] = if let nativeSDKPath {
-    [
-        .binaryTarget(name: "CArkTrace", path: nativeSDKPath),
-        .target(name: "ArkTraceRustRuntime", dependencies: ["ArkTraceCore", "CArkTrace"], path: "sources/ArkTraceRustRuntime",
-            cSettings: nativeSDKCSettings,
-            swiftSettings: firstPartySwiftSettings + nativeSDKSwiftSettings + (nativeSDKFixtures ? [.define("ARKTRACE_RUST_PROCESS_FIXTURES")] : []),
-            linkerSettings: [.linkedFramework("Security"), .linkedFramework("CoreFoundation")]),
-        .testTarget(name: "ArkTraceRustRuntimeTests", dependencies: ["ArkTraceRustRuntime"], path: "test/swift/ArkTraceRustRuntimeTests",
-            cSettings: nativeSDKCSettings, swiftSettings: firstPartySwiftSettings + nativeSDKSwiftSettings),
-    ] + (nativeSDKFixtures ? [
-        // Package-scoped Core DTOs are intentionally not promoted for tests.
-        // This development-only consumer exercises the actual shared adapter.
-        .executableTarget(name: "ArkTraceRustCoreConformance", dependencies: ["ArkTraceCore", "ArkTraceRustRuntime", "ArkTraceAppSupport"],
-            path: "hack/swift-sdk-core", cSettings: nativeSDKCSettings,
-            swiftSettings: firstPartySwiftSettings + nativeSDKSwiftSettings + [.unsafeFlags(["-parse-as-library"])])
-    ] : [])
-} else { [] }
 
 let package = Package(
     name: "ArkTrace",
@@ -86,7 +32,7 @@ let package = Package(
         .library(name: "ArkTraceCapture", targets: ["ArkTraceCapture"]),
         .library(name: "ArkTraceCLI", targets: ["ArkTraceCLI"]),
         .executable(name: "arktrace", targets: ["arktrace"]),
-    ] + nativeProducts,
+    ],
     targets: [
         .target(name: "ArkTraceCore", path: "sources/ArkTraceCore", swiftSettings: firstPartySwiftSettings),
         .target(
@@ -115,23 +61,18 @@ let package = Package(
         ),
         .target(
             name: "ArkTraceRendering",
-            dependencies: ["ArkTraceCore"] + nativeAppSupportDependencies + (nativeSDKPath == nil ? [] : ["CArkTrace"]),
+            dependencies: ["ArkTraceCore"],
             path: "sources/ArkTraceRendering",
-            cSettings: nativeSDKCSettings,
-            swiftSettings: firstPartySwiftSettings + nativeSDKSwiftSettings + (nativeSDKPath == nil ? [] : [.define("ARKTRACE_NATIVE_RUNTIME")])
+            swiftSettings: firstPartySwiftSettings
         ),
         .target(
             name: "ArkTraceAppSupport",
             dependencies: [
                 "ArkTraceCore", "ArkTraceParser", "ArkTraceRuntime",
                 "ArkTraceAnalysis", "ArkTraceRendering",
-            ] + nativeAppSupportDependencies,
+            ],
             path: "sources/ArkTraceAppSupport",
-            cSettings: nativeSDKCSettings,
             swiftSettings: firstPartySwiftSettings
-                + nativeSDKSwiftSettings
-                + (nativeSDKPath == nil ? [] : [.define("ARKTRACE_NATIVE_RUNTIME")])
-                + (nativeSDKFixtures ? [.define("ARKTRACE_RUST_PROCESS_FIXTURES")] : [])
         ),
         // Deliberately isolated from Core/Runtime/CLI. Device discovery and
         // capture are an explicit GUI capability; analysis products never
@@ -187,18 +128,15 @@ let package = Package(
         .testTarget(name: "ArkTraceAnalysisTests", dependencies: ["ArkTraceAnalysis"], path: "test/swift/ArkTraceAnalysisTests"),
         .testTarget(
             name: "ArkTraceRenderingTests",
-            dependencies: ["ArkTraceRendering"] + nativeAppSupportDependencies + (nativeSDKPath == nil ? [] : ["CArkTrace"]),
-            path: "test/swift/ArkTraceRenderingTests",
-            cSettings: nativeSDKCSettings,
-            swiftSettings: nativeSDKSwiftSettings + (nativeSDKPath == nil ? [] : [.define("ARKTRACE_NATIVE_RUNTIME")])
-                + (nativeSDKFixtures ? [.define("ARKTRACE_RUST_PROCESS_FIXTURES")] : [])
+            dependencies: ["ArkTraceRendering"],
+            path: "test/swift/ArkTraceRenderingTests"
         ),
         .testTarget(
             name: "ArkTraceAppSupportTests",
             dependencies: [
                 "ArkTraceAppSupport", "ArkTraceCore", "ArkTraceParser",
                 "ArkTraceRuntime", "ArkTraceAnalysis", "ArkTraceRendering",
-            ] + nativeAppSupportDependencies,
+            ],
             path: "test/swift/ArkTraceAppSupportTests"
         ),
         .testTarget(
@@ -223,6 +161,6 @@ let package = Package(
             ],
             path: "test/swift/ArkTraceIntegrationTests"
         ),
-    ] + nativeTargets,
+    ],
     swiftLanguageModes: [.v6]
 )

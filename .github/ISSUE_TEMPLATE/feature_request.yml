@@ -29,7 +29,6 @@ body:
       options:
         - macOS app
         - CLI
-        - Windows CLI
         - Capture
         - Docs
         - Other

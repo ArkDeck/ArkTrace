@@ -1,10 +1,7 @@
 import Foundation
-#if ARKTRACE_NATIVE_RUNTIME
-import ArkTraceRustRuntime
-#endif
 
-/// Presentation of a bounded native receipt. Disk location is derived only
-/// from the product's fixed private backup profile, never from wire JSON.
+/// Presentation of a bounded local view-state backup receipt. Disk location is
+/// derived only from the product's fixed private backup profile.
 public struct TraceViewStateBackupPresentation: Hashable, Sendable {
     public enum Status: String, Hashable, Sendable {
         case notConfigured, sessionScoped, missing, preserved, backedUp, alreadyBackedUp
@@ -29,21 +26,4 @@ public struct TraceViewStateBackupPresentation: Hashable, Sendable {
     public init(status: Status, receipt: Receipt? = nil, directory: URL? = nil) {
         self.status = status; self.receipt = receipt; self.directory = directory
     }
-    #if ARKTRACE_NATIVE_RUNTIME
-    @concurrent
-    init(report: RustViewStateBackupReport, backupDirectory: URL?) async throws {
-        try Task.checkCancellation()
-        let status = Status(rawValue: report.status.rawValue)!
-        let receipt: Receipt?
-        if let value = report.receipt {
-            receipt = Receipt(backupIdentifier: await value.backupIdentifier.copyString(), documentSHA256: await value.documentSHA256.copyString(),
-                documentByteCount: value.documentByteCount, flagCount: value.flagCount,
-                persistentMarkCount: value.persistentMarkCount, favoriteTrackCount: value.favoriteTrackCount)
-        } else { receipt = nil }
-        let directory = receipt.flatMap { value in backupDirectory?.appending(path: "rollback", directoryHint: .isDirectory)
-            .appending(component: value.backupIdentifier, directoryHint: .isDirectory) }
-        try Task.checkCancellation()
-        self.init(status: status, receipt: receipt, directory: directory)
-    }
-    #endif
 }
