@@ -350,6 +350,11 @@ public final class TimelineNSView: NSView {
         return true
     }
 
+    public override func resignFirstResponder() -> Bool {
+        keyboardFocusIsVisible = false
+        return super.resignFirstResponder()
+    }
+
     public override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         densityPathCache = nil

@@ -2,13 +2,8 @@ import ArkTraceAppSupport
 import ArkTraceRendering
 import SwiftUI
 
-/// Which edge the Inspector is docked to, chosen the way Chrome DevTools lets
-/// it be chosen: a small control in the pane's own header, not a setting in a
-/// window the user has to go find.
-///
-/// A menu rather than a toggle because the two arrangements are named
-/// destinations, not two states of one thing -- and because a menu says which
-/// one is current without the reader having to know what the icon means.
+/// Compact dock switcher in the Inspector header strip: lets the user move
+/// between trailing side-column and bottom Instruments drawer arrangements.
 struct InspectorDockMenu: View {
     @Binding var dock: TraceInspectorDock
 
@@ -36,7 +31,7 @@ struct InspectorDockMenu: View {
         .labelStyle(.iconOnly)
         .help(Self.title)
         .accessibilityLabel(Self.title)
-        .frame(width: 32, height: 32)
+        .frame(width: 28, height: 24)
         .arktraceAccessibleTarget()
     }
 }

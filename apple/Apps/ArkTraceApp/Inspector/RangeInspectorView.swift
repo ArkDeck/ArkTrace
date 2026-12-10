@@ -1,301 +1,617 @@
+import AppKit
 import ArkTraceAnalysis
 import ArkTraceAppSupport
 import ArkTraceCore
 import ArkTraceRendering
 import SwiftUI
 
+/// Instruments-grade Range Analysis workbench with native multi-column sortable
+/// `NSTableView` tabs (Slices by Name, Top Threads, Thread States, CPU
+/// Utilization, Long Slices), inline proportion bars, and click-to-reveal slice
+/// navigation on the timeline.
 struct RangeInspectorView: View {
     let range: TraceTimeRange
     let analysis: TraceRangeAnalysis?
     let error: TraceAppErrorPresentation?
+    var dock: TraceInspectorDock = .trailing
+    var annotations: TimelineAnnotations = TimelineAnnotations()
     var onRevealSlice: (TraceSliceNameAggregate) -> Void = { _ in }
+    var controllerForAnnotations: TraceDocumentController? = nil
 
-    @State private var sliceSort: SliceAggregateSort = .total
+    private enum AnalysisTab: String, CaseIterable, Identifiable {
+        case slices
+        case topThreads
+        case threadStates
+        case cpu
+        case longSlices
+        case annotations
 
-    /// The distribution has one row per thread × state pair, which on a
-    /// many-threaded trace is far more than an Inspector pane can usefully
-    /// show. Rows are ranked by time spent so the expensive states surface
-    /// first, and the count below always says how many exist.
-    private static let displayedStateRowLimit = 50
-
-    private struct StateRow: Identifiable {
-        let id: String
-        let value: TraceThreadStateDistribution
+        var id: String { rawValue }
     }
 
-    private var stateRows: [StateRow] {
-        guard let analysis else { return [] }
-        return analysis.threadStateDistribution.sorted {
-            if $0.durationNs != $1.durationNs { return $0.durationNs > $1.durationNs }
-            if $0.threadKey.itid != $1.threadKey.itid {
-                return $0.threadKey.itid < $1.threadKey.itid
-            }
-            return $0.rawState < $1.rawState
+    @State private var selectedTab: AnalysisTab = .slices
+    @State private var sliceSortColumnID = "total"
+    @State private var sliceSortAscending = false
+    @State private var threadSortColumnID = "occupied"
+    @State private var threadSortAscending = false
+    @State private var stateSortColumnID = "duration"
+    @State private var stateSortAscending = false
+    @State private var cpuSortColumnID = "utilization"
+    @State private var cpuSortAscending = false
+    @State private var longSliceSortColumnID = "duration"
+    @State private var longSliceSortAscending = false
+
+    private static let displayedStateRowLimit = 100
+    private static let displayedSliceRowLimit = 100
+
+    private var availableTabs: [AnalysisTab] {
+        var tabs: [AnalysisTab] = [.slices, .topThreads, .threadStates, .cpu, .longSlices]
+        if !annotations.isEmpty, controllerForAnnotations != nil {
+            tabs.append(.annotations)
         }
-        .prefix(Self.displayedStateRowLimit)
-        .map { StateRow(id: "\($0.threadKey.itid)/\($0.rawState)", value: $0) }
+        return tabs
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            rangeSummaryStrip
+            Divider()
+
+            if let analysis {
+                analysisTabStrip(analysis)
+                Divider()
+                activeTableContent(analysis)
+                footerNoticeStrip(analysis)
+            } else if let error {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Range analysis could not finish", systemImage: "exclamationmark.triangle")
+                        .font(WorkbenchFont.bodyMedium)
+                        .foregroundStyle(.orange)
+                    Text(error.reason)
+                        .font(WorkbenchFont.secondary)
+                    Text("Select another range to try again.")
+                        .font(WorkbenchFont.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(WorkbenchMetrics.horizontalInset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Analyzing range…")
+                        .font(WorkbenchFont.secondary)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    // MARK: - Range Header Strip
+
+    private var rangeSummaryStrip: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                summaryMetric(label: String(localized: "Duration"), value: time(range.durationNs), emphasized: true)
+                Divider().frame(height: 14)
+                summaryMetric(label: String(localized: "Start"), value: time(range.startNs), emphasized: false)
+                summaryMetric(label: String(localized: "End"), value: time(range.endNs), emphasized: false)
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                summaryMetric(label: String(localized: "Duration"), value: time(range.durationNs), emphasized: true)
+                HStack(spacing: 10) {
+                    summaryMetric(label: String(localized: "Start"), value: time(range.startNs), emphasized: false)
+                    summaryMetric(label: String(localized: "End"), value: time(range.endNs), emphasized: false)
+                }
+            }
+        }
+        .padding(.horizontal, WorkbenchMetrics.horizontalInset)
+        .padding(.vertical, 6)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private func summaryMetric(label: String, value: String, emphasized: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(label)
+                .font(WorkbenchFont.caption)
+                .foregroundStyle(.secondary)
+            Text(verbatim: value)
+                .font(emphasized ? WorkbenchFont.tabularBadge : WorkbenchFont.monospacedDense)
+                .foregroundStyle(emphasized ? .primary : .secondary)
+                .textSelection(.enabled)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - Compact Instruments Tab Strip
+
+    private func analysisTabStrip(_ analysis: TraceRangeAnalysis) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(availableTabs) { tab in
+                    let isSelected = selectedTab == tab
+                    Button {
+                        selectedTab = tab
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(tabTitle(tab))
+                                .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+                            if let count = tabCount(tab, analysis: analysis) {
+                                Text("\(count)")
+                                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(isSelected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            isSelected
+                                ? Color.accentColor.opacity(0.14)
+                                : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 5)
+                        )
+                        .foregroundStyle(isSelected ? .primary : .secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                    .arktraceAccessibleTarget()
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+        }
+        .background(Color(nsColor: .controlBackgroundColor))
+    }
+
+    private func tabTitle(_ tab: AnalysisTab) -> String {
+        switch tab {
+        case .slices: String(localized: "Slices")
+        case .topThreads: String(localized: "Top Threads")
+        case .threadStates: String(localized: "Thread States")
+        case .cpu: String(localized: "CPU")
+        case .longSlices: String(localized: "Long Slices")
+        case .annotations: String(localized: "Annotations")
+        }
+    }
+
+    private func tabCount(_ tab: AnalysisTab, analysis: TraceRangeAnalysis) -> Int? {
+        switch tab {
+        case .slices: analysis.sliceNameAggregates.count
+        case .topThreads: analysis.topThreads.count
+        case .threadStates: analysis.threadStateDistribution.count
+        case .cpu: analysis.cpuUtilization.count
+        case .longSlices: analysis.longSlices.count
+        case .annotations: annotations.flags.count + annotations.marks.count
+        }
+    }
+
+    // MARK: - Table Content
+
+    @ViewBuilder
+    private func activeTableContent(_ analysis: TraceRangeAnalysis) -> some View {
+        switch selectedTab {
+        case .slices:
+            slicesTable(analysis)
+        case .topThreads:
+            topThreadsTable(analysis)
+        case .threadStates:
+            threadStatesTable(analysis)
+        case .cpu:
+            cpuUtilizationTable(analysis)
+        case .longSlices:
+            longSlicesTable(analysis)
+        case .annotations:
+            if let controller = controllerForAnnotations {
+                ScrollView {
+                    AnnotationInspectorView(controller: controller)
+                        .padding(WorkbenchMetrics.horizontalInset)
+                }
+            }
+        }
+    }
+
+    // 1. Slice Name Aggregates
+    @ViewBuilder
+    private func slicesTable(_ analysis: TraceRangeAnalysis) -> some View {
+        if analysis.sliceNameAggregates.isEmpty {
+            emptyTableMessage("No named slices in this range.")
+        } else {
+            let sorted = sortedSlices(analysis.sliceNameAggregates)
+            let maxTotal = Double(max(1, sorted.map(\.totalDurationNs).max() ?? 1))
+            let rows: [RangeAnalysisTableView.RowModel] = sorted.map { item in
+                let fraction = Double(item.totalDurationNs) / maxTotal
+                let totalStr = time(item.totalDurationNs)
+                let avgStr = time(item.averageDurationNs)
+                let countStr = String(item.occurrences)
+                let keyID = "\(item.firstEventKey.table.rawValue):\(item.firstEventKey.rowID)"
+                return RangeAnalysisTableView.RowModel(
+                    id: keyID,
+                    cells: [
+                        "name": .text(item.name, bold: true),
+                        "total": .metricBar(text: totalStr, fraction: fraction, tone: .accent),
+                        "average": .text(avgStr, monospaced: true, color: .neutral),
+                        "occurrences": .text(countStr, monospaced: true, color: .neutral),
+                    ],
+                    copyText: "\(item.name)\t\(totalStr)\t\(avgStr)\t\(countStr)",
+                    accessibilityLabel: item.name,
+                    accessibilityValue: "total \(totalStr), average \(avgStr), \(countStr) occurrences",
+                    tooltip: "\(item.name) — \(totalStr) · avg \(avgStr) · ×\(countStr)"
+                )
+            }
+            let byID = Dictionary(
+                sorted.map { ("\($0.firstEventKey.table.rawValue):\($0.firstEventKey.rowID)", $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            RangeAnalysisTableView(
+                tableIdentifier: "arktrace.inspector.range.slicesTable",
+                columns: [
+                    .init(id: "name", title: String(localized: "Name"), width: dock == .bottom ? 260 : 130, minWidth: 90, maxWidth: 520, alignment: .left, isSortable: true),
+                    .init(id: "total", title: String(localized: "Total"), width: 122, minWidth: 96, maxWidth: 200, alignment: .right, isSortable: true),
+                    .init(id: "average", title: String(localized: "Avg"), width: 82, minWidth: 64, maxWidth: 150, alignment: .right, isSortable: true),
+                    .init(id: "occurrences", title: String(localized: "Count"), width: 62, minWidth: 48, maxWidth: 110, alignment: .right, isSortable: true),
+                ],
+                rows: rows,
+                sortColumnID: sliceSortColumnID,
+                sortAscending: sliceSortAscending,
+                onSortChange: { col, asc in
+                    sliceSortColumnID = col
+                    sliceSortAscending = asc
+                },
+                onRowActivate: { rowID in
+                    if let aggregate = byID[rowID] {
+                        onRevealSlice(aggregate)
+                    }
+                }
+            )
+        }
+    }
+
+    private func sortedSlices(_ items: [TraceSliceNameAggregate]) -> [TraceSliceNameAggregate] {
+        let sorted = items.sorted { lhs, rhs in
+            let ascendingOrder: Bool
+            switch sliceSortColumnID {
+            case "name":
+                ascendingOrder = lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            case "average":
+                ascendingOrder = lhs.averageDurationNs != rhs.averageDurationNs
+                    ? lhs.averageDurationNs < rhs.averageDurationNs
+                    : lhs.name < rhs.name
+            case "occurrences":
+                ascendingOrder = lhs.occurrences != rhs.occurrences
+                    ? lhs.occurrences < rhs.occurrences
+                    : lhs.name < rhs.name
+            default:
+                ascendingOrder = lhs.totalDurationNs != rhs.totalDurationNs
+                    ? lhs.totalDurationNs < rhs.totalDurationNs
+                    : lhs.name < rhs.name
+            }
+            return sliceSortAscending ? ascendingOrder : !ascendingOrder
+        }
+        return Array(sorted.prefix(Self.displayedSliceRowLimit))
+    }
+
+    // 2. Top Threads
+    @ViewBuilder
+    private func topThreadsTable(_ analysis: TraceRangeAnalysis) -> some View {
+        if analysis.topThreads.isEmpty {
+            emptyTableMessage("No thread activity in this range.")
+        } else {
+            let sorted = analysis.topThreads.sorted { lhs, rhs in
+                let asc: Bool
+                switch threadSortColumnID {
+                case "thread":
+                    asc = topThreadTitle(lhs).localizedStandardCompare(topThreadTitle(rhs)) == .orderedAscending
+                case "share":
+                    asc = lhs.shareOfOneCPU < rhs.shareOfOneCPU
+                default:
+                    asc = lhs.occupiedNs != rhs.occupiedNs
+                        ? lhs.occupiedNs < rhs.occupiedNs
+                        : lhs.threadKey.itid < rhs.threadKey.itid
+                }
+                return threadSortAscending ? asc : !asc
+            }
+            let maxOccupied = Double(max(1, sorted.map(\.occupiedNs).max() ?? 1))
+            let rows: [RangeAnalysisTableView.RowModel] = sorted.map { item in
+                let title = topThreadTitle(item)
+                let durStr = time(item.occupiedNs)
+                let shareStr = item.shareOfOneCPU.formatted(.percent.precision(.fractionLength(1)))
+                let cpuStr = topThreadCPUSplit(item, separator: " · ")
+                return RangeAnalysisTableView.RowModel(
+                    id: "itid:\(item.threadKey.itid)",
+                    cells: [
+                        "thread": .text(title, bold: true),
+                        "occupied": .metricBar(text: durStr, fraction: Double(item.occupiedNs) / maxOccupied, tone: .ok),
+                        "share": .text(shareStr, monospaced: true, color: .neutral),
+                        "cpus": .text(cpuStr.isEmpty ? "—" : cpuStr, monospaced: true, color: .neutral),
+                    ],
+                    copyText: "\(title)\t\(durStr)\t\(shareStr)\t\(cpuStr)",
+                    accessibilityLabel: title,
+                    accessibilityValue: "\(durStr), \(shareStr)" + (cpuStr.isEmpty ? "" : ", \(cpuStr)"),
+                    tooltip: cpuStr.isEmpty ? "\(title) — \(durStr) (\(shareStr))" : "\(title) — \(cpuStr)"
+                )
+            }
+            RangeAnalysisTableView(
+                tableIdentifier: "arktrace.inspector.range.topThreadsTable",
+                columns: [
+                    .init(id: "thread", title: String(localized: "Thread"), width: dock == .bottom ? 200 : 120, minWidth: 80, maxWidth: 360, alignment: .left, isSortable: true),
+                    .init(id: "occupied", title: String(localized: "Occupied"), width: 120, minWidth: 94, maxWidth: 190, alignment: .right, isSortable: true),
+                    .init(id: "share", title: String(localized: "Share"), width: 64, minWidth: 52, maxWidth: 100, alignment: .right, isSortable: true),
+                    .init(id: "cpus", title: String(localized: "CPU Breakdown"), width: dock == .bottom ? 240 : 130, minWidth: 80, maxWidth: 480, alignment: .left, isSortable: false),
+                ],
+                rows: rows,
+                sortColumnID: threadSortColumnID,
+                sortAscending: threadSortAscending,
+                onSortChange: { col, asc in
+                    threadSortColumnID = col
+                    threadSortAscending = asc
+                },
+                onRowActivate: nil
+            )
+        }
+    }
+
+    // 3. Thread State Distribution
+    @ViewBuilder
+    private func threadStatesTable(_ analysis: TraceRangeAnalysis) -> some View {
+        if analysis.threadStateDistribution.isEmpty {
+            emptyTableMessage("No thread state intervals in this range.")
+        } else {
+            let sorted = analysis.threadStateDistribution.sorted { lhs, rhs in
+                let asc: Bool
+                switch stateSortColumnID {
+                case "thread":
+                    asc = threadTitle(lhs) < threadTitle(rhs)
+                case "state":
+                    asc = lhs.rawState < rhs.rawState
+                case "share":
+                    asc = lhs.percentageOfRange < rhs.percentageOfRange
+                case "intervals":
+                    asc = lhs.intervalCount < rhs.intervalCount
+                default:
+                    if lhs.durationNs != rhs.durationNs {
+                        asc = lhs.durationNs < rhs.durationNs
+                    } else if lhs.threadKey.itid != rhs.threadKey.itid {
+                        asc = lhs.threadKey.itid < rhs.threadKey.itid
+                    } else {
+                        asc = lhs.rawState < rhs.rawState
+                    }
+                }
+                return stateSortAscending ? asc : !asc
+            }
+            let page = Array(sorted.prefix(Self.displayedStateRowLimit))
+            let rows: [RangeAnalysisTableView.RowModel] = page.map { item in
+                let thread = threadTitle(item)
+                let durStr = time(item.durationNs)
+                let pctStr = item.percentageOfRange.formatted(.percent.precision(.fractionLength(1)))
+                let intervalsStr = String(item.intervalCount)
+                let dotColor = stateColor(for: item.rawState)
+                return RangeAnalysisTableView.RowModel(
+                    id: "\(item.threadKey.itid)/\(item.rawState)",
+                    cells: [
+                        "thread": .text(thread, monospaced: true),
+                        "state": .stateBadge(label: item.rawState, color: dotColor),
+                        "duration": .metricBar(text: durStr, fraction: item.percentageOfRange, tone: stateTone(for: item.rawState)),
+                        "share": .text(pctStr, monospaced: true, color: .neutral),
+                        "intervals": .text(intervalsStr, monospaced: true, color: .neutral),
+                    ],
+                    copyText: "\(thread)\t\(item.rawState)\t\(durStr)\t\(pctStr)\t\(intervalsStr)",
+                    accessibilityLabel: "\(thread), state \(item.rawState)",
+                    accessibilityValue: "\(durStr), \(pctStr) of range, \(intervalsStr) intervals",
+                    tooltip: "\(thread) · \(item.rawState) — \(durStr) (\(pctStr), \(intervalsStr) intervals)"
+                )
+            }
+            RangeAnalysisTableView(
+                tableIdentifier: "arktrace.inspector.range.threadStatesTable",
+                columns: [
+                    .init(id: "thread", title: String(localized: "Thread"), width: 96, minWidth: 70, maxWidth: 180, alignment: .left, isSortable: true),
+                    .init(id: "state", title: String(localized: "State"), width: 104, minWidth: 74, maxWidth: 180, alignment: .left, isSortable: true),
+                    .init(id: "duration", title: String(localized: "Duration"), width: 120, minWidth: 94, maxWidth: 190, alignment: .right, isSortable: true),
+                    .init(id: "share", title: String(localized: "Share"), width: 64, minWidth: 50, maxWidth: 100, alignment: .right, isSortable: true),
+                    .init(id: "intervals", title: String(localized: "Intervals"), width: 66, minWidth: 50, maxWidth: 110, alignment: .right, isSortable: true),
+                ],
+                rows: rows,
+                sortColumnID: stateSortColumnID,
+                sortAscending: stateSortAscending,
+                onSortChange: { col, asc in
+                    stateSortColumnID = col
+                    stateSortAscending = asc
+                },
+                onRowActivate: nil
+            )
+        }
+    }
+
+    // 4. CPU Utilization
+    @ViewBuilder
+    private func cpuUtilizationTable(_ analysis: TraceRangeAnalysis) -> some View {
+        if analysis.cpuUtilization.isEmpty {
+            emptyTableMessage("No CPU utilization data in this range.")
+        } else {
+            let sorted = analysis.cpuUtilization.sorted { lhs, rhs in
+                let asc: Bool
+                switch cpuSortColumnID {
+                case "cpu":
+                    asc = lhs.cpu < rhs.cpu
+                case "slices":
+                    asc = lhs.sliceCount < rhs.sliceCount
+                default:
+                    asc = lhs.utilization != rhs.utilization
+                        ? lhs.utilization < rhs.utilization
+                        : lhs.cpu < rhs.cpu
+                }
+                return cpuSortAscending ? asc : !asc
+            }
+            let rows: [RangeAnalysisTableView.RowModel] = sorted.map { item in
+                let cpuName = "CPU \(item.cpu)"
+                let utilStr = item.utilization.formatted(.percent.precision(.fractionLength(1)))
+                let slicesStr = String(item.sliceCount)
+                let tone: WorkbenchTone = item.utilization >= 0.85 ? .warning : .ok
+                return RangeAnalysisTableView.RowModel(
+                    id: "cpu:\(item.cpu)",
+                    cells: [
+                        "cpu": .text(cpuName, bold: true, monospaced: true),
+                        "utilization": .metricBar(text: utilStr, fraction: item.utilization, tone: tone),
+                        "slices": .text(slicesStr, monospaced: true, color: .neutral),
+                    ],
+                    copyText: "\(cpuName)\t\(utilStr)\t\(slicesStr)",
+                    accessibilityLabel: cpuName,
+                    accessibilityValue: "\(utilStr), \(slicesStr) slices",
+                    tooltip: "\(cpuName) — \(utilStr) · \(slicesStr) slices"
+                )
+            }
+            RangeAnalysisTableView(
+                tableIdentifier: "arktrace.inspector.range.cpuTable",
+                columns: [
+                    .init(id: "cpu", title: "CPU", width: 84, minWidth: 64, maxWidth: 140, alignment: .left, isSortable: true),
+                    .init(id: "utilization", title: String(localized: "Utilization"), width: 132, minWidth: 100, maxWidth: 220, alignment: .right, isSortable: true),
+                    .init(id: "slices", title: String(localized: "Slices"), width: 80, minWidth: 60, maxWidth: 140, alignment: .right, isSortable: true),
+                ],
+                rows: rows,
+                sortColumnID: cpuSortColumnID,
+                sortAscending: cpuSortAscending,
+                onSortChange: { col, asc in
+                    cpuSortColumnID = col
+                    cpuSortAscending = asc
+                },
+                onRowActivate: nil
+            )
+        }
+    }
+
+    // 5. Long Slices
+    @ViewBuilder
+    private func longSlicesTable(_ analysis: TraceRangeAnalysis) -> some View {
+        if analysis.longSlices.isEmpty {
+            emptyTableMessage("No long slices in this range.")
+        } else {
+            let sorted = analysis.longSlices.sorted { lhs, rhs in
+                let asc: Bool
+                switch longSliceSortColumnID {
+                case "name":
+                    asc = lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+                default:
+                    asc = lhs.range.durationNs < rhs.range.durationNs
+                }
+                return longSliceSortAscending ? asc : !asc
+            }
+            let maxDur = Double(max(1, sorted.map(\.range.durationNs).max() ?? 1))
+            let rows: [RangeAnalysisTableView.RowModel] = sorted.map { item in
+                let durStr = time(item.range.durationNs)
+                return RangeAnalysisTableView.RowModel(
+                    id: "\(item.key.table.rawValue):\(item.key.rowID)",
+                    cells: [
+                        "name": .text(item.name, bold: true),
+                        "duration": .metricBar(text: durStr, fraction: Double(item.range.durationNs) / maxDur, tone: .accent),
+                    ],
+                    copyText: "\(item.name)\t\(durStr)",
+                    accessibilityLabel: item.name,
+                    accessibilityValue: durStr,
+                    tooltip: "\(item.name) — \(durStr)"
+                )
+            }
+            RangeAnalysisTableView(
+                tableIdentifier: "arktrace.inspector.range.longSlicesTable",
+                columns: [
+                    .init(id: "name", title: String(localized: "Name"), width: dock == .bottom ? 320 : 150, minWidth: 90, maxWidth: 560, alignment: .left, isSortable: true),
+                    .init(id: "duration", title: String(localized: "Duration"), width: 132, minWidth: 100, maxWidth: 200, alignment: .right, isSortable: true),
+                ],
+                rows: rows,
+                sortColumnID: longSliceSortColumnID,
+                sortAscending: longSliceSortAscending,
+                onSortChange: { col, asc in
+                    longSliceSortColumnID = col
+                    longSliceSortAscending = asc
+                },
+                onRowActivate: nil
+            )
+        }
+    }
+
+    // MARK: - Footer Notices & Formatting Helpers
+
+    @ViewBuilder
+    private func footerNoticeStrip(_ analysis: TraceRangeAnalysis) -> some View {
+        let notices = activeNotices(for: analysis)
+        if !notices.isEmpty {
+            Divider()
+            HStack(spacing: 10) {
+                ForEach(notices.enumerated(), id: \.offset) { _, notice in
+                    Label(notice.text, systemImage: notice.symbol)
+                        .font(WorkbenchFont.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, WorkbenchMetrics.horizontalInset)
+            .padding(.vertical, 5)
+            .background(Color(nsColor: .controlBackgroundColor))
+        }
+    }
+
+    private func activeNotices(for analysis: TraceRangeAnalysis) -> [(text: String, symbol: String)] {
+        var list: [(String, String)] = []
+        switch selectedTab {
+        case .slices:
+            if analysis.sliceNameAggregates.count > Self.displayedSliceRowLimit {
+                list.append(("Showing \(Self.displayedSliceRowLimit) of \(analysis.sliceNameAggregates.count) slice names", "info.circle"))
+            }
+            if analysis.sliceNameAggregatesTruncated {
+                list.append((String(localized: "Totals are a lower bound: slice page reached its budget"), "exclamationmark.triangle"))
+            }
+        case .threadStates:
+            if analysis.threadStateDistribution.count > Self.displayedStateRowLimit {
+                list.append(("Showing \(Self.displayedStateRowLimit) of \(analysis.threadStateDistribution.count) thread states", "info.circle"))
+            }
+            if analysis.threadStateDistributionTruncated {
+                list.append((String(localized: "Thread states reached their interval budget"), "ellipsis.circle"))
+            }
+        default:
+            break
+        }
+        if analysis.truncated {
+            list.append((String(localized: "Analysis is a bounded lower estimate"), "ellipsis.circle"))
+        }
+        return list
+    }
+
+    private func emptyTableMessage(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(WorkbenchFont.secondary)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(nsColor: .controlBackgroundColor))
     }
 
     private func threadTitle(_ value: TraceThreadStateDistribution) -> String {
         value.tid.map { "TID \($0)" } ?? "itid \(value.threadKey.itid)"
     }
 
-    private func statePercentage(_ value: TraceThreadStateDistribution) -> String {
-        value.percentageOfRange.formatted(.percent.precision(.fractionLength(1)))
-    }
-
-    private func stateRowTitle(_ value: TraceThreadStateDistribution) -> String {
-        let thread: String = threadTitle(value)
-        let state: String = value.rawState
-        return thread + " · " + state
-    }
-
-    private func stateRowDetail(_ value: TraceThreadStateDistribution) -> String {
-        let duration: String = time(value.durationNs)
-        let percentage: String = statePercentage(value)
-        let intervals: String = String(value.intervalCount)
-        return duration + " · " + percentage + " · " + intervals + " intervals"
-    }
-
     private func topThreadTitle(_ value: TraceTopThread) -> String {
         value.name ?? value.tid.map { "TID \($0)" } ?? "itid \(value.threadKey.itid)"
     }
 
-    private func topThreadDetail(_ value: TraceTopThread) -> String {
-        let duration: String = time(value.occupiedNs)
-        let share: String = value.shareOfOneCPU.formatted(
-            .percent.precision(.fractionLength(1))
-        )
-        return duration + " · " + share
-    }
-
-    /// The `cpu${i}` split upstream's CPU-by-thread sheet shows. The parts sum
-    /// to the row's total by construction — both reduce the same page — so the
-    /// two lines can be read against each other.
     private func topThreadCPUSplit(_ value: TraceTopThread, separator: String) -> String {
         value.cpuBreakdown
-            .map { share -> String in
-                let cpu: String = String(share.cpu)
-                let duration: String = time(share.occupiedNs)
-                return "CPU " + cpu + " " + duration
-            }
+            .map { share in "CPU \(share.cpu) \(time(share.occupiedNs))" }
             .joined(separator: separator)
     }
 
-    private func stateRowAccessibilityLabel(
-        _ value: TraceThreadStateDistribution
-    ) -> String {
-        let thread: String = threadTitle(value)
-        let state: String = value.rawState
-        return thread + ", state " + state
+    private func stateColor(for rawState: String) -> NSColor {
+        let lower = rawState.lowercased()
+        if lower.contains("running") || rawState == "Running" { return .systemGreen }
+        if lower.contains("runnable") || rawState == "R" || rawState == "R+" { return .systemBlue }
+        if lower.contains("uninterruptible") || rawState == "D" || rawState == "DK" { return .systemOrange }
+        return .secondaryLabelColor
     }
 
-    private func stateRowAccessibilityValue(
-        _ value: TraceThreadStateDistribution
-    ) -> String {
-        let duration: String = time(value.durationNs)
-        let percentage: String = statePercentage(value)
-        let intervals: String = String(value.intervalCount)
-        return duration + ", " + percentage + " of range, " + intervals + " intervals"
-    }
-
-    private func stateRowCountSummary(_ analysis: TraceRangeAnalysis, shownCount: Int) -> String {
-        let shown: String = String(shownCount)
-        let total: String = String(analysis.threadStateDistribution.count)
-        return "Showing " + shown + " of " + total + " thread states"
-    }
-
-    private static let displayedSliceRowLimit = 50
-
-    private var sliceRows: [TraceSliceNameAggregate] {
-        guard let analysis else { return [] }
-        let sorted: [TraceSliceNameAggregate]
-        switch sliceSort {
-        case .total:
-            sorted = analysis.sliceNameAggregates  // already total-descending
-        case .average:
-            sorted = analysis.sliceNameAggregates.sorted {
-                if $0.averageDurationNs != $1.averageDurationNs {
-                    return $0.averageDurationNs > $1.averageDurationNs
-                }
-                return $0.name < $1.name
-            }
-        case .occurrences:
-            sorted = analysis.sliceNameAggregates.sorted {
-                if $0.occurrences != $1.occurrences {
-                    return $0.occurrences > $1.occurrences
-                }
-                return $0.name < $1.name
-            }
-        case .name:
-            sorted = analysis.sliceNameAggregates.sorted { $0.name < $1.name }
-        }
-        return Array(sorted.prefix(Self.displayedSliceRowLimit))
-    }
-
-    private func sliceRowDetail(_ value: TraceSliceNameAggregate) -> String {
-        let total: String = time(value.totalDurationNs)
-        let average: String = time(value.averageDurationNs)
-        let count: String = String(value.occurrences)
-        return total + " · avg " + average + " · ×" + count
-    }
-
-    private func sliceRowAccessibilityValue(_ value: TraceSliceNameAggregate) -> String {
-        let total: String = time(value.totalDurationNs)
-        let average: String = time(value.averageDurationNs)
-        let count: String = String(value.occurrences)
-        return "total " + total + ", average " + average + ", " + count + " occurrences"
-    }
-
-    private func sliceRowCountSummary(_ analysis: TraceRangeAnalysis, shownCount: Int) -> String {
-        let shown: String = String(shownCount)
-        let total: String = String(analysis.sliceNameAggregates.count)
-        return "Showing " + shown + " of " + total + " slice names"
-    }
-
-    var body: some View {
-        // Reuse each sorted page for its rows and count label. Recomputing
-        // these properties for every use sorts the whole analysis repeatedly.
-        let stateRows = self.stateRows
-        let sliceRows = self.sliceRows
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Selected Range").font(.title3.weight(.semibold))
-            LabeledContent("Start", value: time(range.startNs))
-            LabeledContent("End", value: time(range.endNs))
-            LabeledContent("Duration", value: time(range.durationNs))
-            Divider()
-            if let analysis {
-                Text("CPU Utilization").font(.subheadline.weight(.semibold))
-                ForEach(analysis.cpuUtilization, id: \.cpu) { value in
-                    LabeledContent(
-                        "CPU \(value.cpu)",
-                        value: value.utilization.formatted(.percent.precision(.fractionLength(1)))
-                            + " · \(value.sliceCount) slices"
-                    )
-                }
-                Text("Top Threads").font(.subheadline.weight(.semibold))
-                ForEach(analysis.topThreads, id: \.threadKey) { value in
-                    VStack(alignment: .leading, spacing: 1) {
-                        LabeledContent(
-                            topThreadTitle(value), value: topThreadDetail(value)
-                        )
-                        if !value.cpuBreakdown.isEmpty {
-                            Text(topThreadCPUSplit(value, separator: " · "))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(topThreadTitle(value))
-                    .accessibilityValue(
-                        topThreadDetail(value) + ", "
-                            + topThreadCPUSplit(value, separator: ", ")
-                    )
-                }
-                Text("Thread States").font(.subheadline.weight(.semibold))
-                if analysis.threadStateDistribution.isEmpty {
-                    Text("No thread state intervals in this range.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(stateRows) { row in
-                        // The state name is text, never colour alone
-                        // (AT-APP-011), and the same words reach VoiceOver.
-                        LabeledContent(
-                            stateRowTitle(row.value),
-                            value: stateRowDetail(row.value)
-                        )
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(stateRowAccessibilityLabel(row.value))
-                        .accessibilityValue(stateRowAccessibilityValue(row.value))
-                    }
-                    if analysis.threadStateDistribution.count > stateRows.count {
-                        Text(stateRowCountSummary(analysis, shownCount: stateRows.count))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    if analysis.threadStateDistributionTruncated {
-                        Label(
-                            "Thread states reached their interval budget",
-                            systemImage: "ellipsis.circle"
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-                }
-                Text("Slices by Name").font(.subheadline.weight(.semibold))
-                if analysis.sliceNameAggregates.isEmpty {
-                    Text("No named slices in this range.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    // Sortable columns: each header sets the sort key. Total
-                    // descending is the default because it answers "what cost
-                    // the most", which the long-slice list cannot.
-                    HStack(spacing: 8) {
-                        ForEach(SliceAggregateSort.allCases, id: \.rawValue) { option in
-                            Button(option.title) { sliceSort = option }
-                                .buttonStyle(.borderless)
-                                .font(.caption.weight(sliceSort == option ? .bold : .regular))
-                                .accessibilityLabel("Sort slices by \(option.title)")
-                                .accessibilityAddTraits(
-                                    sliceSort == option ? [.isSelected] : []
-                                )
-                                .arktraceAccessibleTarget()
-                        }
-                    }
-                    if analysis.sliceNameAggregatesTruncated {
-                        // A bounded reduction must never read as an exact total.
-                        Label(
-                            "Totals are a lower bound: slice page reached its budget",
-                            systemImage: "exclamationmark.triangle"
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-                    ForEach(sliceRows, id: \.firstEventKey) { row in
-                        Button {
-                            onRevealSlice(row)
-                        } label: {
-                            LabeledContent(row.name, value: sliceRowDetail(row))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(row.name)
-                        .accessibilityValue(sliceRowAccessibilityValue(row))
-                        .accessibilityHint("Reveals the first occurrence on the timeline")
-                        .arktraceAccessibleTarget()
-                    }
-                    if analysis.sliceNameAggregates.count > sliceRows.count {
-                        Text(sliceRowCountSummary(analysis, shownCount: sliceRows.count))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Text("Long Slices").font(.subheadline.weight(.semibold))
-                ForEach(analysis.longSlices, id: \.key) { value in
-                    LabeledContent(
-                        value.name,
-                        value: time(value.range.durationNs)
-                    )
-                }
-                if analysis.truncated {
-                    Label("Analysis is a bounded lower estimate", systemImage: "ellipsis.circle")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            } else if let error {
-                Label("Range analysis could not finish", systemImage: "exclamationmark.triangle")
-                    .font(.subheadline)
-                Text(error.reason).font(.caption)
-                Text("Select another range to try again.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                ProgressView("Analyzing range…")
-                    .controlSize(.small)
-            }
-        }
-        .textSelection(.enabled)
+    private func stateTone(for rawState: String) -> WorkbenchTone {
+        let lower = rawState.lowercased()
+        if lower.contains("running") || rawState == "Running" { return .ok }
+        if lower.contains("runnable") || rawState == "R" || rawState == "R+" { return .accent }
+        if lower.contains("uninterruptible") || rawState == "D" || rawState == "DK" { return .warning }
+        return .neutral
     }
 }

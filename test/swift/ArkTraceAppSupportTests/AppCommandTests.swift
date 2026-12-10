@@ -1,79 +1,129 @@
 import Foundation
 import XCTest
 
-/// Source-level guard for the two Find commands and the fields they focus.
-///
-/// The app has two searches — the sidebar's process filter and the toolbar's
-/// event search — so it has two Find items rather than one ⌘F that has to
-/// guess. Both are wired through the controller, because SwiftUI's
-/// `@FocusState` does not survive a menu command here: the state flips and the
-/// key window hands first responder straight back, so the field opens without
-/// the keyboard. `FocusableTextField` makes the request in AppKit instead, and
-/// that is also where the focus ring is turned off. There is no UI harness for
-/// any of this, so it is parsed out of the feature files in `apple/Apps/ArkTraceApp`,
-/// the way `ObservationBoundaryTests` does.
+/// Source-level contract guard for ArkTrace's native AppKit menu commands,
+/// deterministic dual-search AppKit first responder routing, edge-to-edge split
+/// architecture, native popover flag editor, and Capture workflow entry points.
 final class AppCommandTests: XCTestCase {
     private func source() throws -> String {
         try AppSource.read().text
     }
 
+    private func block(_ name: String) throws -> String {
+        try AppSource.read().declaration(named: name)
+    }
+
     func testFindCommandsAreBoundAndReachTheController() throws {
-        let source = try source()
+        let menuBuilder = try block("ArkTraceMainMenuBuilder")
+        let delegate = try block("ArkTraceApplicationDelegate")
+
         XCTAssertTrue(
-            source.contains(#"Button("Filter Processes") { bootstrap.controller?.focusProcessFilter() }"#),
-            "the sidebar's filter needs a Find item"
+            menuBuilder.contains(#"String(localized: "Filter Processes")"#)
+                && menuBuilder.contains(#"keyEquivalent: "f""#)
+                && menuBuilder.contains("filterProcessesItem.keyEquivalentModifierMask = [.command]"),
+            "⌘F, unmodified, must invoke Filter Processes"
         )
         XCTAssertTrue(
-            source.contains(#".keyboardShortcut("f")"#),
-            "⌘F, unmodified, must open the sidebar's process filter"
+            delegate.contains("bootstrap.controller?.focusProcessFilter()"),
+            "Filter Processes must reach controller.focusProcessFilter()"
         )
         XCTAssertTrue(
-            source.contains(#"Button("Search Trace") { bootstrap.controller?.focusTraceSearch() }"#),
-            "the toolbar search needs a binding of its own, or ⌘F is ambiguous"
+            menuBuilder.contains(#"String(localized: "Search Trace")"#)
+                && menuBuilder.contains(#"keyEquivalent: "F""#)
+                && menuBuilder.contains("searchTraceItem.keyEquivalentModifierMask = [.command, .shift]"),
+            "⇧⌘F must invoke Search Trace"
         )
         XCTAssertTrue(
-            source.contains(#".keyboardShortcut("f", modifiers: [.command, .shift])"#),
-            "⇧⌘F must reach the toolbar search"
+            delegate.contains("bootstrap.controller?.focusTraceSearch()"),
+            "Search Trace must reach controller.focusTraceSearch()"
         )
     }
 
-    /// Both fields are AppKit-backed: it is the only way the menu's focus
-    /// request lands, and the only place the ring can be switched off.
-    func testBothSearchFieldsAreFocusableFromTheMenu() throws {
-        let source = try source()
-        for requestID in ["controller.processFilterFocusRequestID", "controller.searchFocusRequestID"] {
-            XCTAssertTrue(
-                source.contains("focusRequestID: \(requestID)"),
-                "a field with no focus request cannot answer its menu item (\(requestID))"
-            )
-        }
+    func testPaneToggleCommandsAreBoundInViewMenu() throws {
+        let menuBuilder = try block("ArkTraceMainMenuBuilder")
         XCTAssertTrue(
-            source.contains("window.makeFirstResponder(field)"),
-            "the focus request has to reach AppKit; SwiftUI focus does not survive the menu"
+            menuBuilder.contains("#selector(MainWindowController.toggleSidebarPane(_:))")
+                && menuBuilder.contains("toggleSidebarItem.keyEquivalentModifierMask = [.command]"),
+            "View menu must bind ⌘0 to toggle the sidebar"
+        )
+        XCTAssertTrue(
+            menuBuilder.contains("#selector(MainWindowController.toggleInspectorPane(_:))")
+                && menuBuilder.contains("toggleInspectorItem.keyEquivalentModifierMask = [.command, .option]"),
+            "View menu must bind ⌥⌘0 to toggle the inspector"
+        )
+    }
+
+    /// Both search fields are native AppKit `NSSearchField` controls that take
+    /// keyboard focus deterministically via `window.makeFirstResponder(...)`.
+    func testBothSearchFieldsAreFocusableFromTheMenu() throws {
+        let sidebar = try block("TraceSidebarOutlineViewController")
+        XCTAssertTrue(
+            sidebar.contains("self.controller.processFilterFocusRequestID"),
+            "sidebar process filter must observe processFilterFocusRequestID"
+        )
+        XCTAssertTrue(
+            sidebar.contains("window.makeFirstResponder(self.filterSearchField)"),
+            "⌘F must focus the sidebar's AppKit search field directly"
+        )
+
+        let toolbarSearch = try block("TraceSearchToolbarControl")
+        XCTAssertTrue(
+            toolbarSearch.contains("self.controller.searchFocusRequestID"),
+            "toolbar trace search must observe searchFocusRequestID"
+        )
+        XCTAssertTrue(
+            toolbarSearch.contains("window.makeFirstResponder(self.searchField)"),
+            "⇧⌘F must focus the toolbar's AppKit search field directly"
         )
     }
 
     func testFocusedFieldsDrawNoRing() throws {
-        let source = try source()
+        let sidebar = try block("TraceSidebarOutlineViewController")
+        let toolbarSearch = try block("TraceSearchToolbarControl")
         XCTAssertTrue(
-            source.contains("field.focusRingType = .none"),
-            "a focused field is shown by its caret, not by a blue ring"
+            sidebar.contains("filterSearchField.focusRingType = .none"),
+            "sidebar filter field must indicate focus by caret, not an outer ring"
+        )
+        XCTAssertTrue(
+            toolbarSearch.contains("searchField.focusRingType = .none"),
+            "toolbar search field must indicate focus by caret, not an outer ring"
+        )
+    }
+
+    func testEdgeToEdgeNativeSplitsAndTimelineHosting() throws {
+        let source = try source()
+        XCTAssertFalse(
+            source.contains("canvasGutter"),
+            "edge-to-edge NSSplitViewController replaces the former 10pt canvasGutter workaround"
+        )
+        let mainSplit = try block("MainSplitViewController")
+        XCTAssertTrue(mainSplit.contains("splitView.dividerStyle = .thin"))
+
+        let stage = try block("TraceTimelineStageViewController")
+        XCTAssertTrue(
+            stage.contains("scrollView.documentView = timelineView"),
+            "TimelineNSView must be hosted directly in a native AppKit NSScrollView"
+        )
+        XCTAssertTrue(
+            stage.contains("NSPopover()")
+                && stage.contains("popover.show(relativeTo: anchorRect, of: timelineView"),
+            "flag tag editing must use a native NSPopover anchored to TimelineNSView"
         )
     }
 
     func testCaptureIsReachableFromMenuToolbarAndEmptyState() throws {
         let source = try source()
         XCTAssertTrue(
-            source.contains(#"Window("Capture Trace", id: ArkTraceWindow.capture)"#),
+            source.contains("final class CaptureWindowController: NSWindowController"),
             "capture needs a dedicated window so the current trace remains inspectable"
         )
         XCTAssertTrue(
-            source.contains(#"Button("Capture Trace…") {"#)
-                && source.contains(#".keyboardShortcut("n")"#),
+            source.contains(#"String(localized: "Capture Trace…")"#)
+                && source.contains(#"keyEquivalent: "n""#),
             "File → Capture Trace… must have the native ⌘N command"
         )
         XCTAssertTrue(
-            source.contains(#"Label("Capture", systemImage: "record.circle")"#),
+            source.contains(#"symbol: "record.circle""#),
             "the main toolbar must expose capture"
         )
         XCTAssertTrue(

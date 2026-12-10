@@ -105,7 +105,8 @@ final class ShortcutCatalogTests: XCTestCase {
     func testTheHelpWindowIsOnTheHelpMenuAndRendersTheCatalog() throws {
         let source = try AppSource.read().text
         XCTAssertTrue(
-            source.contains("CommandGroup(replacing: .help)"),
+            source.contains("NSApp.helpMenu = helpMenu")
+                && source.contains("#selector(ArkTraceApplicationDelegate.openKeyboardShortcuts(_:))"),
             "the shortcut reference belongs on the Help menu (macOS convention)"
         )
         XCTAssertTrue(source.contains("ShortcutHelpView"))

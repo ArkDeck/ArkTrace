@@ -30,10 +30,12 @@ struct TraceCaptureWindow: View {
 
             Divider()
             footer
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .background(Color(nsColor: .controlBackgroundColor))
         }
         .frame(minWidth: 500, minHeight: 520)
+        .background(Color(nsColor: .windowBackgroundColor))
         // Closing the only control surface during a running capture would
         // strand its cancel action. Discovery is short and remains closable;
         // only the actual device operation disables the close affordance.
@@ -56,9 +58,23 @@ struct TraceCaptureWindow: View {
                 HStack(spacing: 10) {
                     if let url = capture.hdcExecutableURL {
                         VStack(alignment: .trailing, spacing: 2) {
-                            Text(verbatim: hdcDisplayName(url))
+                            HStack(spacing: 5) {
+                                Text(verbatim: hdcDisplayName(url))
+                                    .font(WorkbenchFont.tabularBadge)
+                                    .foregroundStyle(.primary)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(
+                                        Color(nsColor: .quaternaryLabelColor).opacity(0.32),
+                                        in: Capsule()
+                                    )
+                                    .overlay {
+                                        Capsule()
+                                            .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+                                    }
+                            }
                             Text(url.deletingLastPathComponent().path)
-                                .font(.caption.monospaced())
+                                .font(WorkbenchFont.monospacedDense)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)

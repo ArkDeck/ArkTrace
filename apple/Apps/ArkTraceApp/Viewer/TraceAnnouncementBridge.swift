@@ -1,28 +1,35 @@
 import AppKit
 import ArkTraceAppSupport
-import SwiftUI
+import Foundation
 
-/// Observation boundary: VoiceOver announcements. Reads only
-/// `accessibilityAnnouncement`, so announcement churn re-evaluates this
-/// zero-size bridge and nothing else.
-struct TraceAnnouncementBridge: View {
-    var controller: TraceDocumentController
+/// Observation boundary: VoiceOver announcements only. Reads strictly
+/// `controller.accessibilityAnnouncement`, so announcement churn never touches
+/// the window shell, sidebar, timeline, or Inspector.
+@MainActor
+final class TraceAnnouncementBridge {
+    private let controller: TraceDocumentController
+    private var observation: MainActorObservation?
+    private var lastPostedRevision: UInt64?
 
-    var body: some View {
-        Color.clear
-            .frame(width: 0, height: 0)
-            .onChange(of: controller.accessibilityAnnouncement) { _, announcement in
-                guard let announcement else { return }
-                postAccessibilityAnnouncement(announcement)
-            }
+    init(controller: TraceDocumentController) {
+        self.controller = controller
+        self.observation = MainActorObservation { [weak self] in
+            guard let self else { return }
+            guard let announcement = self.controller.accessibilityAnnouncement,
+                announcement.revision != self.lastPostedRevision
+            else { return }
+            self.lastPostedRevision = announcement.revision
+            self.postAccessibilityAnnouncement(announcement)
+        }
+    }
+
+    deinit {
+        observation?.cancel()
     }
 
     /// AppSupport hands over a typed message and, for the counted messages,
     /// one numeric argument. Resolving here keeps the string catalog in the
-    /// app bundle instead of giving a library target a resource bundle. The
-    /// typed switch over generated catalog symbols replaces the former
-    /// stringly-keyed lookup and C-varargs formatting pair, so a missing key
-    /// or a drifted argument signature is now a compile error.
+    /// app bundle instead of giving a library target a resource bundle.
     private func localizedAnnouncement(
         _ announcement: TraceAccessibilityAnnouncement
     ) -> String {
@@ -38,8 +45,7 @@ struct TraceAnnouncementBridge: View {
         unsafe NSAccessibility.post(
             element: application,
             notification: .announcementRequested,
-            userInfo:
-            [
+            userInfo: [
                 .announcement: localizedAnnouncement(announcement),
                 .priority: NSNumber(
                     value: announcement.priority == .urgent ? 90 : 50
