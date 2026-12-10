@@ -396,7 +396,11 @@ public final class TraceDocumentController {
     public private(set) var sourceURL: URL?
     public private(set) var metadata: TraceMetadata?
     public private(set) var trackGroups: [TraceTrackGroup] = []
-    public private(set) var snapshot: TimelineSnapshot?
+    public private(set) var snapshot: TimelineSnapshot? {
+        didSet {
+            inspectorByEventKeyCache = nil
+        }
+    }
     public private(set) var selectedEvent: TraceEventInspector?
     /// Where the selected event is, when it was resolved from a density band
     /// and so is not among the primitives the viewport drew. The canvas needs
@@ -519,6 +523,7 @@ public final class TraceDocumentController {
     @ObservationIgnored private var announcementRevision: UInt64 = 0
     @ObservationIgnored private var firstWindowMarked = false
     @ObservationIgnored private var timelineDisplayMarked = false
+    @ObservationIgnored private var inspectorByEventKeyCache: [EventKey: TraceEventInspector]?
 
     /// A viewport gesture arrives as a burst of wheel/trackpad samples. The
     /// canvas already transforms the previous immutable snapshot immediately,
@@ -1821,14 +1826,23 @@ public final class TraceDocumentController {
     }
 
     private func inspector(for key: EventKey) -> TraceEventInspector? {
-        for track in snapshot?.tracks ?? [] {
+        if let cache = inspectorByEventKeyCache {
+            return cache[key]
+        }
+        guard let snapshot else { return nil }
+        var map: [EventKey: TraceEventInspector] = [:]
+        map.reserveCapacity(snapshot.primitiveCount)
+        for track in snapshot.tracks {
             for primitive in track.primitives {
-                if case .detail(let detail) = primitive, detail.eventKey == key {
-                    return detail.inspector
+                if case .detail(let detail) = primitive, let inspector = detail.inspector,
+                    map[detail.eventKey] == nil
+                {
+                    map[detail.eventKey] = inspector
                 }
             }
         }
-        return nil
+        inspectorByEventKeyCache = map
+        return map[key]
     }
 
     private func expandTracks(threadKeys: Set<ThreadKey>) {

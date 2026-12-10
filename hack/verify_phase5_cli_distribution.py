@@ -220,11 +220,6 @@ def read_json_identity(
     return decode_json(data, relative), hashlib.sha256(data).hexdigest(), len(data)
 
 
-def read_json(root_fd: int, relative: PurePosixPath) -> object:
-    value, _, _ = read_json_identity(root_fd, relative)
-    return value
-
-
 def physical_root(path: Path) -> tuple[Path, int]:
     if not path.is_absolute():
         fail("distribution root must be absolute")

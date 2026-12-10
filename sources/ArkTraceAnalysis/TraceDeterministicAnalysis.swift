@@ -1,15 +1,6 @@
 import ArkTraceCore
 import Foundation
 
-private func encodeNullable<T: Encodable, Key: CodingKey>(
-    _ value: T?,
-    to values: inout KeyedEncodingContainer<Key>,
-    forKey key: Key
-) throws {
-    if let value { try values.encode(value, forKey: key) }
-    else { try values.encodeNil(forKey: key) }
-}
-
 package enum TraceDeterministicAnalysisKind: String, Codable, Sendable {
     case deterministicBatch
 }
@@ -136,8 +127,8 @@ package struct TraceRunningProcess: Hashable, Codable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(processKey, forKey: .processKey)
-        try encodeNullable(pid, to: &values, forKey: .pid)
-        try encodeNullable(name, to: &values, forKey: .name)
+        try values.encodeNullable(pid, forKey: .pid)
+        try values.encodeNullable(name, forKey: .name)
         try values.encode(runningNs, forKey: .runningNs)
         try values.encode(shareOfOneCPU, forKey: .shareOfOneCPU)
         try values.encode(sliceCount, forKey: .sliceCount)
@@ -163,11 +154,11 @@ package struct TraceRunningThread: Hashable, Codable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(threadKey, forKey: .threadKey)
-        try encodeNullable(processKey, to: &values, forKey: .processKey)
-        try encodeNullable(tid, to: &values, forKey: .tid)
-        try encodeNullable(pid, to: &values, forKey: .pid)
-        try encodeNullable(name, to: &values, forKey: .name)
-        try encodeNullable(processName, to: &values, forKey: .processName)
+        try values.encodeNullable(processKey, forKey: .processKey)
+        try values.encodeNullable(tid, forKey: .tid)
+        try values.encodeNullable(pid, forKey: .pid)
+        try values.encodeNullable(name, forKey: .name)
+        try values.encodeNullable(processName, forKey: .processName)
         try values.encode(runningNs, forKey: .runningNs)
         try values.encode(shareOfOneCPU, forKey: .shareOfOneCPU)
         try values.encode(sliceCount, forKey: .sliceCount)
@@ -195,11 +186,11 @@ public struct TraceThreadStateDistribution: Hashable, Codable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(threadKey, forKey: .threadKey)
-        try encodeNullable(processKey, to: &values, forKey: .processKey)
-        try encodeNullable(tid, to: &values, forKey: .tid)
-        try encodeNullable(pid, to: &values, forKey: .pid)
+        try values.encodeNullable(processKey, forKey: .processKey)
+        try values.encodeNullable(tid, forKey: .tid)
+        try values.encodeNullable(pid, forKey: .pid)
         try values.encode(rawState, forKey: .rawState)
-        try encodeNullable(normalizedState, to: &values, forKey: .normalizedState)
+        try values.encodeNullable(normalizedState, forKey: .normalizedState)
         try values.encode(durationNs, forKey: .durationNs)
         try values.encode(percentageOfRange, forKey: .percentageOfRange)
         try values.encode(intervalCount, forKey: .intervalCount)
@@ -243,9 +234,9 @@ package struct TraceSchedulingLatencyResult: Hashable, Codable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(supported, forKey: .supported)
-        try encodeNullable(unsupportedReason, to: &values, forKey: .unsupportedReason)
+        try values.encodeNullable(unsupportedReason, forKey: .unsupportedReason)
         try values.encode(count, forKey: .count)
-        try encodeNullable(percentiles, to: &values, forKey: .percentiles)
+        try values.encodeNullable(percentiles, forKey: .percentiles)
         try values.encode(topSamples, forKey: .topSamples)
         try values.encode(truncated, forKey: .truncated)
     }
@@ -281,7 +272,7 @@ package struct TraceAnalysisSectionStatus: Hashable, Codable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(returnedCount, forKey: .returnedCount)
-        try encodeNullable(matchedCount, to: &values, forKey: .matchedCount)
+        try values.encodeNullable(matchedCount, forKey: .matchedCount)
         try values.encode(truncated, forKey: .truncated)
     }
 }
@@ -814,9 +805,9 @@ package struct TraceDeterministicAnalysisEngine: Sendable {
             }
             if $0.tid != $1.tid { return optionalPrecedes($0.tid, $1.tid) }
             if $0.pid != $1.pid { return optionalPrecedes($0.pid, $1.pid) }
-            let lhs = Data($0.rawState.utf8)
-            let rhs = Data($1.rawState.utf8)
-            if lhs != rhs { return lhs.lexicographicallyPrecedes(rhs) }
+            if !$0.rawState.utf8.elementsEqual($1.rawState.utf8) {
+                return $0.rawState.utf8.lexicographicallyPrecedes($1.rawState.utf8)
+            }
             if $0.normalizedState != $1.normalizedState {
                 return optionalUTF8Precedes(
                     $0.normalizedState?.rawValue, $1.normalizedState?.rawValue
@@ -843,7 +834,7 @@ package struct TraceDeterministicAnalysisEngine: Sendable {
         case (nil, .some): true
         case (.some, nil), (nil, nil): false
         case (.some(let lhs), .some(let rhs)):
-            Data(lhs.utf8).lexicographicallyPrecedes(Data(rhs.utf8))
+            lhs.utf8.lexicographicallyPrecedes(rhs.utf8)
         }
     }
 

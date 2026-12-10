@@ -98,35 +98,9 @@ struct PreparedReadySchema: Sendable {
 /// and must pass quick_check, full schema validation, the Ready index contract
 /// and optional-column introspection again. The bounded memo is never
 /// persisted across launches.
-private final class RepositoryValidationCache: Sendable {
-    private struct State {
-        var values: [RepositoryValidationCacheKey: PreparedReadySchema] = [:]
-        var order: [RepositoryValidationCacheKey] = []
-    }
-
-    private let state = Mutex(State())
-    private let maximumEntries = 64
-
-    func value(for key: RepositoryValidationCacheKey) -> PreparedReadySchema? {
-        state.withLock { $0.values[key] }
-    }
-
-    func insert(
-        _ prepared: PreparedReadySchema,
-        for key: RepositoryValidationCacheKey
-    ) {
-        state.withLock { state in
-            if state.values.updateValue(prepared, forKey: key) == nil {
-                state.order.append(key)
-            }
-            while state.order.count > maximumEntries {
-                state.values.removeValue(forKey: state.order.removeFirst())
-            }
-        }
-    }
-}
-
-private let repositoryValidationCache = RepositoryValidationCache()
+private let repositoryValidationCache = ArkTraceBoundedCache<
+    RepositoryValidationCacheKey, PreparedReadySchema
+>(maximumEntries: 64, promoteOnRead: false)
 
 private struct RepositoryDensityCacheKey: Hashable, Sendable {
     let file: TraceDatabaseFileSnapshot
@@ -141,48 +115,9 @@ private struct RepositoryDensityCacheKey: Hashable, Sendable {
 /// inode/size/mtime/ctime changes force a miss. The bound keeps the worst-case
 /// 40k-bucket payload finite and avoids turning a pan history into a document
 /// lifetime leak.
-private final class RepositoryDensityCache: Sendable {
-    private struct State {
-        var values: [RepositoryDensityCacheKey: TraceDensityResult] = [:]
-        var order: [RepositoryDensityCacheKey] = []
-        var totalBucketCount = 0
-    }
-
-    private let state = Mutex(State())
-    private let maximumEntries = 64
-    private let maximumBucketCount = 200_000
-
-    func value(for key: RepositoryDensityCacheKey) -> TraceDensityResult? {
-        state.withLock { state in
-            guard let result = state.values[key] else { return nil }
-            state.order.removeAll { $0 == key }
-            state.order.append(key)
-            return result
-        }
-    }
-
-    func insert(_ result: TraceDensityResult, for key: RepositoryDensityCacheKey) {
-        guard result.buckets.count <= maximumBucketCount else { return }
-        state.withLock { state in
-            if let previous = state.values[key] {
-                state.totalBucketCount -= previous.buckets.count
-            }
-            state.values[key] = result
-            state.totalBucketCount += result.buckets.count
-            state.order.removeAll { $0 == key }
-            state.order.append(key)
-            while state.order.count > maximumEntries
-                    || state.totalBucketCount > maximumBucketCount {
-                let evicted = state.order.removeFirst()
-                if let removed = state.values.removeValue(forKey: evicted) {
-                    state.totalBucketCount -= removed.buckets.count
-                }
-            }
-        }
-    }
-}
-
-private let repositoryDensityCache = RepositoryDensityCache()
+private let repositoryDensityCache = ArkTraceBoundedCache<
+    RepositoryDensityCacheKey, TraceDensityResult
+>(maximumEntries: 64, maximumTotalCost: 200_000)
 
 private enum RepositoryEventBatchItem: Sendable {
     case cpu(Int, TraceEventPage<CpuSlice>)
@@ -2227,7 +2162,9 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             bucketWidth: bucketWidth,
             timeQualityScope: timeQualityScope
         )
-        if let cacheKey { repositoryDensityCache.insert(result, for: cacheKey) }
+        if let cacheKey {
+            repositoryDensityCache.insert(result, cost: result.buckets.count, for: cacheKey)
+        }
         return result
     }
 
@@ -3174,37 +3111,34 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
     ) throws -> TraceBoundedCount {
         // CPU discovery covers the whole trace, including the slice that
         // defines trace_range.end_ts, so the window end is inclusive
-        // (see absoluteRange(_:inclusiveEnd:)). SQLite performs the DISTINCT
-        // reduction against `arktrace_v3_sched_slice_cpu_ts_dur`, so `limit`
-        // bounds distinct CPUs rather than the scanned rowid prefix.
-        var bindings = TraceEventIntersection.bindings(
+        // (see absoluteRange(_:inclusiveEnd:)). Using the same loose index
+        // skip-scan as `cpuCatalog` visits O(numCPUs * log N) pages on
+        // `arktrace_v3_sched_slice_cpu_ts_dur` instead of scanning every row.
+        let predicate = TraceEventIntersection.sqlPredicate(alias: "s")
+        let baseBindings = TraceEventIntersection.bindings(
             queryStart: validation.traceStartTs,
             queryEnd: wholeTraceInclusiveEnd,
             traceEnd: validation.traceEndTs
         )
-        bindings.append(.int64(Int64(limit) + 1))
-        let rows = try db.query(
-            """
-            SELECT COUNT(*) FROM (
-                SELECT DISTINCT cpu FROM sched_slice
-                WHERE typeof(cpu) = 'integer'
-                    AND \(TraceEventIntersection.sqlPredicate())
-                LIMIT ?
-            )
-            """,
-            bindings: bindings,
-            stage: .querying,
-            observesTaskCancellation: true,
-            deadline: deadline
-        ) { $0.int64(0) }
-        try checkQueryBoundary(deadline)
-        guard let distinct = rows.first ?? nil, distinct >= 0 else {
-            throw ArkTraceError(
-                code: .queryFailed,
+        var distinct: Int64 = 0
+        var previous: Int64?
+        while distinct <= Int64(limit) {
+            try checkQueryBoundary(deadline)
+            let comparison = previous == nil ? ">=" : ">"
+            let next = try db.query(
+                "SELECT s.cpu FROM sched_slice AS s WHERE \(predicate) AND s.cpu \(comparison) ? "
+                    + "AND typeof(s.cpu) = 'integer' ORDER BY s.cpu ASC LIMIT 1",
+                bindings: baseBindings + [.int64(previous ?? Int64.min)],
                 stage: .querying,
-                message: "Trace count query returned an invalid value"
-            )
+                observesTaskCancellation: true,
+                deadline: deadline
+            ) { $0.int64(0) }
+            guard let cpu = next.first.flatMap({ $0 }) else { break }
+            distinct += 1
+            previous = cpu
+            if cpu == Int64.max { break }
         }
+        try checkQueryBoundary(deadline)
         return TraceBoundedCount(
             value: min(distinct, Int64(limit)),
             truncated: distinct > Int64(limit)

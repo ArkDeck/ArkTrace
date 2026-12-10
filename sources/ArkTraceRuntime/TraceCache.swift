@@ -620,37 +620,9 @@ private struct TraceSourceHashFacts: Sendable {
 /// evicts the Ready database pages the next query needs. This bounded memo is
 /// keyed by every descriptor fact an unprivileged in-place write or path
 /// replacement changes; it is never persisted across launches.
-private final class TraceSourceHashCache: Sendable {
-    private struct State {
-        var values: [TraceSourceFileSnapshot: TraceSourceHashFacts] = [:]
-        var order: [TraceSourceFileSnapshot] = []
-    }
-
-    private let state = Mutex(State())
-    private let maximumEntries = 64
-
-    func value(for key: TraceSourceFileSnapshot) -> TraceSourceHashFacts? {
-        state.withLock { state in
-            guard let value = state.values[key] else { return nil }
-            state.order.removeAll { $0 == key }
-            state.order.append(key)
-            return value
-        }
-    }
-
-    func insert(_ value: TraceSourceHashFacts, for key: TraceSourceFileSnapshot) {
-        state.withLock { state in
-            state.values[key] = value
-            state.order.removeAll { $0 == key }
-            state.order.append(key)
-            while state.order.count > maximumEntries {
-                state.values.removeValue(forKey: state.order.removeFirst())
-            }
-        }
-    }
-}
-
-private let traceSourceHashCache = TraceSourceHashCache()
+private let traceSourceHashCache = ArkTraceBoundedCache<
+    TraceSourceFileSnapshot, TraceSourceHashFacts
+>(maximumEntries: 64)
 
 struct TraceOwnedDirectory: Sendable {
     let url: URL
@@ -824,13 +796,12 @@ enum TraceContentAddressedCache {
                         at: cacheRoot.appending(path: name, directoryHint: .isDirectory)
                     )
                 }
+                // Validate stagingDirectory security up front, while deferring
+                // session- directory creation (and its durability fsyncs) until
+                // a cache miss actually needs staging.
+                _ = try secureDirectory(at: stagingDirectory)
                 return cacheRoot
             }
-            let session = try await createOwnedDirectory(
-                root: stagingDirectory,
-                prefix: "session-"
-            )
-            sessionDirectory = session
             cacheRootForRollback = roots
 
             cancellationStage = .hashing
@@ -913,14 +884,6 @@ enum TraceContentAddressedCache {
                         regularFileIdentity(at: layout.metadataURL)
                             == expectedMetadataIdentity
                     else { throw CacheIO.promotion }
-                    try await removeOwnedDirectory(session, removalHook: nil)
-                    sessionDirectory = nil
-                    try Task.checkCancellation()
-                    guard regularFileIdentity(at: layout.databaseURL)
-                        == hit.databaseFileIdentity,
-                        regularFileIdentity(at: layout.metadataURL)
-                            == expectedMetadataIdentity
-                    else { throw CacheIO.promotion }
                     _fixLifetime(keyLockForCleanup)
                     keyLockForCleanup = nil
                     report(.ready)
@@ -938,11 +901,8 @@ enum TraceContentAddressedCache {
                 throw error
             } catch {
                 // Only fall through into quarantine + rebuild for errors that
-                // indict the entry itself. A session-cleanup failure says
-                // nothing about entry health, and once the session directory
-                // is gone the rebuild has no staging area for a verified
-                // snapshot of the caller's mutable source path.
-                guard sessionDirectory != nil, !isSessionCleanupFailure(error)
+                // indict the entry itself.
+                guard !isSessionCleanupFailure(error)
                 else { throw error }
                 do {
                     try await lease.upgradeToExclusive(
@@ -967,9 +927,15 @@ enum TraceContentAddressedCache {
             }
             try Task.checkCancellation()
             cancellationStage = .parsing
-            // Rebuild path: materialize the immutable snapshot now, pinned to
-            // the keying hash so a source mutated since the hash-only pass
-            // cannot be parsed under the old identity.
+            // Rebuild path: create the session-owned staging directory and
+            // materialize the immutable snapshot now, pinned to the keying
+            // hash so a source mutated since the hash-only pass cannot be
+            // parsed under the old identity.
+            let session = try await createOwnedDirectory(
+                root: stagingDirectory,
+                prefix: "session-"
+            )
+            sessionDirectory = session
             let sourceSnapshot = try await detached {
                 try makeSourceSnapshot(source: source, in: session.url, report: report)
             }
@@ -2833,10 +2799,6 @@ public actor TraceCacheMaintenanceService {
         ))
     }
 
-    package init(operations: TraceCacheMaintenanceOperations) {
-        maintenance = operations
-    }
-
     public func inventory() async throws -> TraceCacheInventory {
         try await maintenance.inventory()
     }
@@ -3182,6 +3144,21 @@ private extension TraceContentAddressedCache {
                 $0.evidence.state == .ready || $0.evidence.state == .building
             }
         }
+        struct OwnerIdentityKey: Hashable {
+            let device: UInt64
+            let inode: UInt64
+        }
+        var readyRecordsByIdentity: [OwnerIdentityKey: [MaintenanceOwnerRecord]] = [:]
+        readyRecordsByIdentity.reserveCapacity(readyRecords.count)
+        for record in readyRecords {
+            guard let device = record.evidence.device, let inode = record.evidence.inode else {
+                continue
+            }
+            readyRecordsByIdentity[
+                OwnerIdentityKey(device: device, inode: inode),
+                default: []
+            ].append(record)
+        }
         var remaining = before.totalByteCount
         var removed = 0
         var skipped = 0
@@ -3208,13 +3185,13 @@ private extension TraceContentAddressedCache {
                 continue
             }
             let currentIdentity = await detachedDirectoryIdentity(at: entry.url)
+            let candidateRecords = readyRecordsByIdentity[
+                OwnerIdentityKey(device: entry.identity.device, inode: entry.identity.inode)
+            ] ?? []
             guard currentIdentity?.device == entry.identity.device,
                 currentIdentity?.inode == entry.identity.inode,
-                let ownerRecord = readyRecords.first(where: {
-                    guard $0.evidence.device == entry.identity.device,
-                        $0.evidence.inode == entry.identity.inode
-                    else { return false }
-                    return $0.evidence.state == .building
+                let ownerRecord = candidateRecords.first(where: {
+                    $0.evidence.state == .building
                         || $0.evidence.relativePath == entry.relativePath
                 }),
                 let ownerLock = try await detached({

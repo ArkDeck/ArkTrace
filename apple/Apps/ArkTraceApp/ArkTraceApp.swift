@@ -36,9 +36,6 @@ final class ArkTraceApplicationDelegate: NSObject, NSApplicationDelegate, NSMenu
         ArkTraceWindowRouter.shared.onOpenSettings = { [weak self] pane in
             self?.openSettings(pane: pane)
         }
-        ArkTraceWindowRouter.shared.onOpenShortcuts = { [weak self] in
-            self?.openKeyboardShortcuts(nil)
-        }
         ArkTraceWindowRouter.shared.onPresentOpenPanel = { [weak self] in
             self?.presentOpenPanel(nil)
         }

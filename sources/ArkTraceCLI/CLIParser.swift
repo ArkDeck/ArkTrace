@@ -8,12 +8,6 @@ package struct CLIArgumentParser: Sendable {
 
     package init() {}
 
-    /// Safe mode hint used only to choose the error presentation when full
-    /// parsing fails. It never reads a trace or resolves a path.
-    package static func requestsJSON(_ arguments: [String]) -> Bool {
-        machinePresentationHint(arguments).json
-    }
-
     static func machinePresentationHint(
         _ arguments: [String]
     ) -> (json: Bool, pretty: Bool, maximumOutputBytes: Int, timeoutMs: Int64) {

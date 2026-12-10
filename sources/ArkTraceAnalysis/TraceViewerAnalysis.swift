@@ -235,9 +235,9 @@ package struct TraceViewerSearchEngine: Sendable {
         let left = rank(lhs.kind)
         let right = rank(rhs.kind)
         if left != right { return left < right }
-        let lhsTitle = Data(lhs.title.utf8)
-        let rhsTitle = Data(rhs.title.utf8)
-        if lhsTitle != rhsTitle { return lhsTitle.lexicographicallyPrecedes(rhsTitle) }
+        if !lhs.title.utf8.elementsEqual(rhs.title.utf8) {
+            return lhs.title.utf8.lexicographicallyPrecedes(rhs.title.utf8)
+        }
         if lhs.processKey?.ipid != rhs.processKey?.ipid {
             return identityOrdered(lhs.processKey?.ipid, rhs.processKey?.ipid)
         }
@@ -518,12 +518,16 @@ package struct TraceRangeAnalysisEngine: Sendable {
         for (index, slice) in cpuPage.items.enumerated() {
             if index.isMultiple(of: 256) { try Self.check(deadline) }
             let overlap = slice.range.clippedOverlapNs(with: request.range)
-            var currentCPU = cpu[slice.cpu] ?? (0, 0)
-            currentCPU.raw = Self.saturatedAdd(currentCPU.raw, overlap)
-            currentCPU.count = Self.saturatedIncrement(currentCPU.count)
-            cpu[slice.cpu] = currentCPU
+            if let existingIndex = cpu.index(forKey: slice.cpu) {
+                var currentCPU = cpu.values[existingIndex]
+                currentCPU.raw = Self.saturatedAdd(currentCPU.raw, overlap)
+                currentCPU.count = Self.saturatedIncrement(currentCPU.count)
+                cpu.values[existingIndex] = currentCPU
+            } else {
+                cpu[slice.cpu] = (Self.saturatedAdd(0, overlap), 1)
+            }
             if let key = slice.threadKey {
-                var value = threads[key] ?? ThreadAccumulator()
+                var value = threads.removeValue(forKey: key) ?? ThreadAccumulator()
                 value.tid = value.tid ?? slice.tid
                 value.pid = value.pid ?? slice.pid
                 value.name = value.name ?? slice.threadName
@@ -570,15 +574,7 @@ package struct TraceRangeAnalysisEngine: Sendable {
             if $0.occupiedNs != $1.occupiedNs { return $0.occupiedNs > $1.occupiedNs }
             return $0.threadKey.itid < $1.threadKey.itid
         }
-        let longRows = namedPage.items.sorted {
-            if $0.range.durationNs != $1.range.durationNs {
-                return $0.range.durationNs > $1.range.durationNs
-            }
-            if $0.key.table.rawValue != $1.key.table.rawValue {
-                return $0.key.table.rawValue < $1.key.table.rawValue
-            }
-            return $0.key.rowID < $1.key.rowID
-        }.prefix(request.longSliceLimit).map {
+        let longRows = Self.topLongSlices(namedPage.items, limit: request.longSliceLimit).map {
             TraceLongSlice(
                 key: $0.key,
                 range: $0.range,
@@ -712,10 +708,12 @@ package struct TraceRangeAnalysisEngine: Sendable {
             var firstThreadKey: ThreadKey?
         }
         var values: [String: Accumulator] = [:]
+        values.reserveCapacity(min(slices.count, 512))
         for (index, slice) in slices.enumerated() {
             if index.isMultiple(of: 512) { try check(deadline) }
             let overlap = slice.range.clippedOverlapNs(with: range)
-            if var current = values[slice.name] {
+            if let existingIndex = values.index(forKey: slice.name) {
+                var current = values.values[existingIndex]
                 current.totalDurationNs = saturatedAdd(current.totalDurationNs, overlap)
                 current.occurrences = Self.saturatedIncrement(current.occurrences)
                 // "First" is by event order, so the jump target is stable
@@ -725,7 +723,7 @@ package struct TraceRangeAnalysisEngine: Sendable {
                     current.firstRange = slice.range
                     current.firstThreadKey = slice.threadKey
                 }
-                values[slice.name] = current
+                values.values[existingIndex] = current
             } else {
                 values[slice.name] = Accumulator(
                     totalDurationNs: max(0, overlap),
@@ -753,11 +751,74 @@ package struct TraceRangeAnalysisEngine: Sendable {
                 return $0.totalDurationNs > $1.totalDurationNs
             }
             if $0.occurrences != $1.occurrences { return $0.occurrences > $1.occurrences }
-            let lhs = Data($0.name.utf8)
-            let rhs = Data($1.name.utf8)
-            if lhs != rhs { return lhs.lexicographicallyPrecedes(rhs) }
+            if !$0.name.utf8.elementsEqual($1.name.utf8) {
+                return $0.name.utf8.lexicographicallyPrecedes($1.name.utf8)
+            }
             return $0.firstEventKey.rowID < $1.firstEventKey.rowID
         }
+    }
+
+    private static func longSlicePrecedes(_ lhs: TraceSlice, _ rhs: TraceSlice) -> Bool {
+        if lhs.range.durationNs != rhs.range.durationNs {
+            return lhs.range.durationNs > rhs.range.durationNs
+        }
+        if lhs.key.table.rawValue != rhs.key.table.rawValue {
+            return lhs.key.table.rawValue < rhs.key.table.rawValue
+        }
+        return lhs.key.rowID < rhs.key.rowID
+    }
+
+    private static func topLongSlices(_ slices: [TraceSlice], limit: Int) -> [TraceSlice] {
+        guard limit > 0, !slices.isEmpty else { return [] }
+        if slices.count <= limit {
+            return slices.sorted(by: longSlicePrecedes)
+        }
+        // Maintain a max-heap by *worst* (i.e. heap[0] is the worst element
+        // among the top `limit` kept so far, so a candidate replaces heap[0]
+        // iff `longSlicePrecedes(candidate, heap[0])`).
+        var heap: [TraceSlice] = []
+        heap.reserveCapacity(limit)
+        func siftUp(_ start: Int) {
+            var child = start
+            while child > 0 {
+                let parent = (child - 1) / 2
+                if longSlicePrecedes(heap[parent], heap[child]) {
+                    heap.swapAt(parent, child)
+                    child = parent
+                } else {
+                    break
+                }
+            }
+        }
+        func siftDown(_ start: Int) {
+            var parent = start
+            let count = heap.count
+            while true {
+                let left = parent * 2 + 1
+                if left >= count { break }
+                let right = left + 1
+                var worst = left
+                if right < count, longSlicePrecedes(heap[left], heap[right]) {
+                    worst = right
+                }
+                if longSlicePrecedes(heap[parent], heap[worst]) {
+                    heap.swapAt(parent, worst)
+                    parent = worst
+                } else {
+                    break
+                }
+            }
+        }
+        for slice in slices {
+            if heap.count < limit {
+                heap.append(slice)
+                siftUp(heap.count - 1)
+            } else if longSlicePrecedes(slice, heap[0]) {
+                heap[0] = slice
+                siftDown(0)
+            }
+        }
+        return heap.sorted(by: longSlicePrecedes)
     }
 
     private static func eventPrecedes(

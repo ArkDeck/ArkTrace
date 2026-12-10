@@ -131,30 +131,18 @@ package struct TraceSummary: Hashable, Codable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(range, forKey: .range)
         try container.encode(durationNs, forKey: .durationNs)
-        try encodeNullable(cpuCount, to: &container, forKey: .cpuCount)
+        try container.encodeNullable(cpuCount, forKey: .cpuCount)
         try container.encode(processCount, forKey: .processCount)
         try container.encode(threadCount, forKey: .threadCount)
-        try encodeNullable(cpuSliceCount, to: &container, forKey: .cpuSliceCount)
-        try encodeNullable(threadStateCount, to: &container, forKey: .threadStateCount)
-        try encodeNullable(namedSliceCount, to: &container, forKey: .namedSliceCount)
-        try encodeNullable(counterSeriesCount, to: &container, forKey: .counterSeriesCount)
-        try encodeNullable(eventCountBySource, to: &container, forKey: .eventCountBySource)
+        try container.encodeNullable(cpuSliceCount, forKey: .cpuSliceCount)
+        try container.encodeNullable(threadStateCount, forKey: .threadStateCount)
+        try container.encodeNullable(namedSliceCount, forKey: .namedSliceCount)
+        try container.encodeNullable(counterSeriesCount, forKey: .counterSeriesCount)
+        try container.encodeNullable(eventCountBySource, forKey: .eventCountBySource)
         try container.encode(capabilities, forKey: .capabilities)
         try container.encode(schemaFingerprint, forKey: .schemaFingerprint)
         try container.encode(dataQuality, forKey: .dataQuality)
         try container.encode(truncatedSections, forKey: .truncatedSections)
-    }
-
-    private func encodeNullable<T: Encodable>(
-        _ value: T?,
-        to container: inout KeyedEncodingContainer<CodingKeys>,
-        forKey key: CodingKeys
-    ) throws {
-        if let value {
-            try container.encode(value, forKey: key)
-        } else {
-            try container.encodeNil(forKey: key)
-        }
     }
 }
 
@@ -328,10 +316,8 @@ package struct TraceSummaryEngine: Sendable {
         var width = 1
         var operations = 0
         func ordered(_ lhs: TraceEventSourceCount, _ rhs: TraceEventSourceCount) -> Bool {
-            let lhsBytes = Data(lhs.source.utf8)
-            let rhsBytes = Data(rhs.source.utf8)
-            if lhsBytes != rhsBytes {
-                return lhsBytes.lexicographicallyPrecedes(rhsBytes)
+            if !lhs.source.utf8.elementsEqual(rhs.source.utf8) {
+                return lhs.source.utf8.lexicographicallyPrecedes(rhs.source.utf8)
             }
             return lhs.count <= rhs.count
         }
