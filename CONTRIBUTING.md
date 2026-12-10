@@ -12,9 +12,7 @@ Please read the [Code of Conduct](CODE_OF_CONDUCT.md) before participating.
 
 ## What you can change
 
-ArkTrace is a local trace workbench: a macOS app, a host-only `arktrace` CLI, and
-a Windows x64 CLI. The app can capture from a device the user selects. The CLI
-and the analysis engine do not gain device control.
+ArkTrace is a native macOS local trace workbench: a macOS app and a host-only `arktrace` CLI. The app can capture from a device the user selects. The CLI and the analysis engine do not gain device control.
 
 Ordinary product work is one pull request: the behavior, the tests that prove
 it, and the docs that describe it. Keep these boundaries:
@@ -33,8 +31,6 @@ The project is in development.
 You need the tools listed in [README.md](README.md#requirements):
 
 - an Apple silicon Mac running macOS 26 or later, with Xcode 27.0 (Swift 6.4), for the app and the Swift package
-- Rust from [`rust/rust-toolchain.toml`](rust/rust-toolchain.toml) (exact 1.99.0) for the workspace
-- a Windows x64 native runner when the change must prove the Windows CLI
 - an OpenHarmony `hdc` executable only when the work captures from a device
 
 The root [`justfile`](justfile) wraps the existing commands. It does not introduce
@@ -48,11 +44,9 @@ From the repository root:
 ```bash
 just build-swift    # Swift package
 just build-app      # macOS app
-just check-rust     # pinned Rust workspace
 just test-swift     # Swift package tests
-just test-rust      # arktrace-cli tests
-just fmt            # rustfmt check
-just lint           # rustfmt, clippy on arktrace-contract, workspace verifier
+just api-baseline   # out-of-package public API check
+just contracts      # offline license, parser lock, and API contract checks
 just ci-plan        # print the path-aware lane plan; it does not run the lanes
 ```
 
@@ -62,27 +56,20 @@ Equivalent commands, if `just` is not installed:
 sh hack/run-swiftpm.sh build
 sh hack/run-swiftpm.sh test --filter '<suite>'
 sh hack/run-xcodebuild.sh
-python3 hack/run-cargo.py check -p '<crate>'
-python3 hack/run-cargo.py test -p '<crate>'
-python3 hack/run-cargo.py fmt --all -- --check
-python3 hack/run-cargo.py clippy -p arktrace-contract --all-targets -- -D warnings
-python3 hack/verify_rust_workspace.py
+sh hack/test_api_baseline.sh
 ```
 
 Targeted checks before push:
 
-- Rust formatting: `python3 hack/run-cargo.py fmt --all -- --check`
-- For each crate you changed: `python3 hack/run-cargo.py clippy -p <crate> --all-targets -- -D warnings` and `python3 hack/run-cargo.py test -p <crate>`
-- Rust workspace edges: `python3 hack/verify_rust_workspace.py`
 - Swift: `sh hack/run-swiftpm.sh test --filter <suite>`
 - App changes: `sh hack/run-xcodebuild.sh`
 - Public Swift API or a dependency edge: `sh hack/test_api_baseline.sh`
+- Offline contracts: `just contracts`
 - The lane plan for the diff: `just ci-plan`, or pipe changed paths into `sh hack/ci_plan.sh`
 
 The runners keep a stable source mirror and cache. Do not pass `--package-path`,
 `--scratch-path`, or `--cache-path` to the SwiftPM runner. Do not run the full
-CI matrix locally. GitHub `CI required` is the complete gate. Windows product
-verification has to run on a Windows x64 native runner.
+CI matrix locally. GitHub `CI required` is the complete gate.
 
 ## Pull requests
 

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Check api/arkdeck-contract.json against the Swift and Rust constants.
+"""Check api/arkdeck-contract.json against the Swift source constants.
 
-ArkDeck currently hardcodes the same three values. This file is the
-ArkTrace-owned machine-readable source. ArkDeck should read it in a separate
-change; this script does not modify ArkDeck.
+ArkDeck consumes the same three values. This file is the ArkTrace-owned
+machine-readable source; this script does not modify ArkDeck.
 """
 import json
 import re
@@ -30,7 +29,6 @@ def source_contract():
     parser = _read("sources/ArkTraceParser/TraceStreamerProcessParser.swift")
     schema = _read("sources/ArkTraceStore/TraceSchemaAdapter.swift")
     preparer = _read("sources/ArkTraceStore/TraceDatabaseStagingPreparer.swift")
-    rust = _read("rust/crates/arktrace-contract/src/lib.rs")
     swift = {
         "parser_adapter_version": _string_constant(
             parser, r'public static let adapterVersion = "([^"]+)"', "Swift parser adapter"
@@ -42,19 +40,6 @@ def source_contract():
             preparer, r"public static let indexVersion = ([0-9]+)", "Swift index schema"
         )),
     }
-    rust_values = {
-        "parser_adapter_version": _string_constant(
-            rust, r'pub const PARSER_ADAPTER_VERSION: &str = "([^"]+)";', "Rust parser adapter"
-        ),
-        "schema_adapter_version": _string_constant(
-            rust, r'pub const SCHEMA_ADAPTER_VERSION: &str = "([^"]+)";', "Rust schema adapter"
-        ),
-        "index_schema_version": int(_string_constant(
-            rust, r"pub const INDEX_SCHEMA_VERSION: u32 = ([0-9]+);", "Rust index schema"
-        )),
-    }
-    if swift != rust_values:
-        raise SystemExit(f"Swift/Rust ArkDeck contract drift: {swift} != {rust_values}")
     definitions = json.loads(_read("api/index-definitions.json"))
     if definitions["indexSchemaVersion"] != swift["index_schema_version"]:
         raise SystemExit("index-definitions.json indexSchemaVersion drifted from source")
@@ -62,7 +47,6 @@ def source_contract():
 
 
 def render(document):
-    # LF bytes only. Windows text mode would rewrite the checked contract as CRLF.
     return (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 
@@ -82,7 +66,7 @@ def main(argv=None):
     actual = CONTRACT.read_bytes()
     if actual != encoded:
         raise SystemExit(
-            "api/arkdeck-contract.json drifted from Swift and Rust constants; "
+            "api/arkdeck-contract.json drifted from Swift constants; "
             "regenerate with hack/verify_arkdeck_contract.py --write"
         )
     loaded = json.loads(actual.decode("utf-8"))

@@ -76,6 +76,22 @@ chmod 755 "$app/Contents/MacOS/arktrace" "$app/Contents/Helpers/trace_streamer"
     "$app/Contents/Resources/Attribution/license-inventory.json"
 /usr/bin/ditto --noqtn "$repository_root/third_party/trace-streamer/LICENSES" \
     "$app/Contents/Resources/Attribution/LICENSES"
+chmod 755 \
+    "$resource/LICENSES" \
+    "$app/Contents/Resources/Attribution/LICENSES"
+chmod 644 \
+    "$app/Contents/_CodeSignature/CodeResources" \
+    "$root/LICENSE" \
+    "$root/THIRD_PARTY_NOTICES.md" \
+    "$resource/LICENSE" \
+    "$resource/THIRD_PARTY_NOTICES.md" \
+    "$resource/license-inventory.json" \
+    "$resource/LICENSES/"* \
+    "$resource/zlib.htrace" \
+    "$app/Contents/Resources/Attribution/LICENSE" \
+    "$app/Contents/Resources/Attribution/THIRD_PARTY_NOTICES.md" \
+    "$app/Contents/Resources/Attribution/license-inventory.json" \
+    "$app/Contents/Resources/Attribution/LICENSES/"*
 
 info="$app/Contents/Info.plist"
 plutil -create xml1 "$info"

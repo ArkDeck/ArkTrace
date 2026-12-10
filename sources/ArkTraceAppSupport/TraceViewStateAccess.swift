@@ -1,12 +1,9 @@
 import ArkTraceCore
 import ArkTraceRendering
 import Foundation
-#if ARKTRACE_NATIVE_RUNTIME
-import ArkTraceRustRuntime
-#endif
 
-/// One document's persistence authority. Native products use their held
-/// Session; reference products use their injected state store.
+/// One document's persistence authority, backed by its cache-entry sidecar
+/// store and optional fixed private backup directory.
 struct TraceViewStateAccess: Sendable {
     struct Restoration: Sendable {
         let state: TraceViewStateStore.Restored?
@@ -22,14 +19,27 @@ struct TraceViewStateAccess: Sendable {
          backup: (@Sendable () async throws -> TraceViewStateBackupPresentation)? = nil) {
         read = load; write = save; self.backup = backup
     }
-    init(store: TraceViewStateStore) {
-        self.init(load: { store.load() }, save: { store.save(annotations: $0.annotations, favoriteTrackIDs: $0.favoriteTrackIDs) })
+
+    init(store: TraceViewStateStore, backupDirectory: URL? = nil) {
+        let backupAction: (@Sendable () async throws -> TraceViewStateBackupPresentation)?
+        if let backupDirectory {
+            backupAction = {
+                try store.backup(to: backupDirectory)
+            }
+        } else {
+            backupAction = nil
+        }
+        self.init(
+            load: { store.load() },
+            save: { store.save(annotations: $0.annotations, favoriteTrackIDs: $0.favoriteTrackIDs) },
+            backup: backupAction
+        )
     }
 
     @concurrent
     func load() async throws -> TraceViewStateStore.Restored {
         precondition(!Thread.isMainThread)
-        do { return try await read() } catch { throw Self.mapped(error) }
+        return try await read()
     }
 
     /// Restore current saved state. Cancellation remains a document-lifecycle barrier.
@@ -52,8 +62,9 @@ struct TraceViewStateAccess: Sendable {
     @concurrent
     func save(_ state: TraceViewStateStore.Restored) async throws {
         precondition(!Thread.isMainThread)
-        do { try await write(state) } catch { throw Self.mapped(error) }
+        try await write(state)
     }
+
     @concurrent
     func backupSnapshot() async throws -> TraceViewStateBackupPresentation {
         precondition(!Thread.isMainThread)
@@ -61,76 +72,10 @@ struct TraceViewStateAccess: Sendable {
         guard let backup else {
             return TraceViewStateBackupPresentation(status: .notConfigured)
         }
-        do {
-            let result = try await backup()
-            try Task.checkCancellation()
-            return result
-        } catch { throw Self.mapped(error) }
+        let result = try await backup()
+        try Task.checkCancellation()
+        return result
     }
-
-    private static func mapped(_ error: any Error) -> any Error {
-        #if ARKTRACE_NATIVE_RUNTIME
-        if let admission = error as? RustAdmission { return RustTraceRepository.admissionError(admission) }
-        #endif
-        return error
-    }
-
-    #if ARKTRACE_NATIVE_RUNTIME
-    init(session: RustSession, traceSHA256: String, timeoutMilliseconds: UInt32, backupDirectory: URL? = nil) {
-        let backup: (@Sendable () async throws -> TraceViewStateBackupPresentation)?
-        if let backupDirectory {
-            backup = {
-                let report = try await session.backupViewState(timeoutMilliseconds: timeoutMilliseconds)
-                return try await TraceViewStateBackupPresentation(report: report, backupDirectory: backupDirectory)
-            }
-        } else { backup = nil }
-        self.init(load: {
-            switch try await session.readViewState(timeoutMilliseconds: timeoutMilliseconds) {
-            case .missing, .sessionScoped: return TraceViewStateStore.Restored()
-            case .preserved:
-                throw ArkTraceError(code: .queryFailed, stage: .querying,
-                    message: "Saved annotations and favorites could not be restored. The original file was kept.",
-                    details: ["reason": "viewStatePreserved"])
-            case .restored(let view):
-                var flags: [TimelineFlag] = [], marks: [TimelineMark] = [], favorites: [TimelineTrackID] = []
-                flags.reserveCapacity(view.flagCount); marks.reserveCapacity(view.markCount)
-                favorites.reserveCapacity(view.favoriteTrackCount ?? 0)
-                for index in 0..<view.flagCount {
-                    try Task.checkCancellation()
-                    let flag = view.flag(at: index)
-                    guard let id = Int(exactly: flag.id), let color = Int(exactly: flag.colorIndex) else { throw RustAdmission.invalidBuffer }
-                    flags.append(TimelineFlag(id: id, timestampNs: flag.timestampNs, label: await flag.label.copyString(), colorIndex: color))
-                }
-                for index in 0..<view.markCount {
-                    try Task.checkCancellation()
-                    let mark = view.mark(at: index)
-                    guard let id = Int(exactly: mark.id), let color = Int(exactly: mark.colorIndex) else { throw RustAdmission.invalidBuffer }
-                    marks.append(TimelineMark(id: id, range: mark.range, label: await mark.label.copyString(), colorIndex: color, isPersistent: mark.isPersistent))
-                }
-                for index in 0..<(view.favoriteTrackCount ?? 0) {
-                    try Task.checkCancellation()
-                    favorites.append(TimelineTrackID(rawValue: await view.favoriteTrackID(at: index).copyString()))
-                }
-                try Task.checkCancellation()
-                return TraceViewStateStore.Restored(annotations: TimelineAnnotations(flags: flags, marks: marks), favoriteTrackIDs: favorites)
-            }
-        }, save: { state in
-            guard state.annotations.flags.count <= 4096,
-                  state.annotations.marks.count <= 4096 - state.annotations.flags.count,
-                  state.favoriteTrackIDs.count <= 4096 else { throw RustAdmission.outputLimit }
-            let input = RustViewStateDocument(traceSHA256: traceSHA256,
-                flags: state.annotations.flags.map { RustViewStateFlag(id: Int64($0.id), timestampNs: $0.timestampNs, label: $0.label, colorIndex: Int64($0.colorIndex)) },
-                marks: state.annotations.marks.map { RustViewStateMark(id: Int64($0.id), range: $0.range, label: $0.label, colorIndex: Int64($0.colorIndex), isPersistent: $0.isPersistent) },
-                favoriteTrackIDs: state.favoriteTrackIDs.map(\.rawValue))
-            let status = try await session.writeViewState(input, timeoutMilliseconds: timeoutMilliseconds)
-            if status == .preserved {
-                throw ArkTraceError(code: .queryFailed, stage: .querying,
-                    message: "Annotations and favorites could not be saved. The existing file was kept.",
-                    details: ["reason": "viewStatePreserved"])
-            }
-        }, backup: backup)
-    }
-    #endif
 }
 
 /// At most one active write and one latest pending snapshot. There is no

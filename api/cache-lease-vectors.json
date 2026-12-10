@@ -7,11 +7,6 @@
       "exclusive": "LOCK_EX",
       "nonblocking": "LOCK_NB"
     },
-    "windows": {
-      "primitive": "LockFileEx",
-      "offsetDecimal": "18446744073709551614",
-      "lengthBytes": 1
-    },
     "lockOrder": [
       "keyLock",
       "exclusiveEntryLease",

@@ -42,8 +42,8 @@ openspec/changes/<change-id>/
 
 - `core`：改变 AT-* 规范句、安全不变量，或 `api/` 里的机器契约。
 - `capability`：在既有边界内新增用户可观察能力。
-- `integration`：ArkDeck、FFI 或下游消费边界。不得放宽本仓库的 host-only 规则。
-- `platform`：macOS App 或 Windows CLI 的工程、权限、打包。不得改验收条件的 pass/fail。
+- `integration`：ArkDeck 或下游纯 Swift 消费边界。不得放宽本仓库的 host-only 规则。
+- `platform`：macOS App 或 CLI 的工程、权限、打包。不得改验收条件的 pass/fail。
 - `implementation-only`：不改变可观察行为和 pass/fail 的重构、测试或基础设施。
 
 ## Delta 格式

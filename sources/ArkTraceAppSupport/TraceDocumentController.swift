@@ -373,7 +373,7 @@ struct TraceOpenedDocument: Sendable {
         self.repository = repository
         self.cacheHit = cacheHit
         self.cacheMetadata = cacheMetadata
-        self.viewStateAccess = viewStateAccess ?? viewStateStore.map(TraceViewStateAccess.init)
+        self.viewStateAccess = viewStateAccess ?? viewStateStore.map { TraceViewStateAccess(store: $0) }
         self.close = close
     }
 }
@@ -574,13 +574,20 @@ public final class TraceDocumentController {
                     progress: progress
                 )
                 let cacheMetadata = await session.cacheMetadata
+                let viewStateStore = TraceViewStateStore(
+                    cacheDirectory: cache, metadata: cacheMetadata
+                )
+                let viewStateAccess = viewStateStore.map {
+                    TraceViewStateAccess(
+                        store: $0,
+                        backupDirectory: configuration.viewStateBackup?.backupDirectory
+                    )
+                }
                 return TraceOpenedDocument(
                     repository: await session.repository,
                     cacheHit: await session.cacheHit,
                     cacheMetadata: cacheMetadata,
-                    viewStateStore: TraceViewStateStore(
-                        cacheDirectory: cache, metadata: cacheMetadata
-                    ),
+                    viewStateAccess: viewStateAccess,
                     close: { try await session.close() }
                 )
             }
@@ -691,9 +698,9 @@ public final class TraceDocumentController {
         errorPresentation = nil
     }
 
-    /// Flush owned edits before taking the native snapshot. This busy barrier
-    /// serializes local persistence and backup, without rebuilding a sidecar
-    /// from the viewer's normalized favorite array.
+    /// Flush owned edits before taking the local backup snapshot. This busy
+    /// barrier serializes local persistence and backup, without rebuilding a
+    /// sidecar from the viewer's normalized favorite array.
     public func backupViewState(sessionID: UInt64) {
         guard !productShutdownRequested, sessionID == documentGeneration, phase == .ready, canBackupViewState,
               !isBackingUpViewState,
@@ -774,7 +781,7 @@ public final class TraceDocumentController {
 
     /// Stops admission and joins every owned operation, including replaced
     /// opens, before saving and releasing the document. The product owner must
-    /// await this barrier before shutting down its shared native Engine.
+    /// await this barrier before completing app termination.
     /// Caller cancellation does not abandon cleanup. A failed barrier can be
     /// retried, while admission remains closed.
     public func closeForProductShutdown() async throws {

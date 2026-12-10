@@ -1,10 +1,13 @@
 ---
 id: CHG-2026-001-native-product-consumer
-revision: 1
-status: proposed
+revision: 2
+status: rejected
+superseded_by: CHG-2026-002-macos-pure-swift-convergence
 class: integration
 owner: fuhanfeng
 ---
+
+> **Partially superseded by `CHG-2026-002-macos-pure-swift-convergence`**: The Rust Native Runtime (`TraceRustProductRuntime`), `arktrace-host-process` helper packaging, and XCFramework SDK staging portions of this proposal are superseded and removed as ArkTrace converges to pure macOS + pure Swift. The generic pure Swift `TraceProductConfiguration` and `TraceBundledParserExecutionPolicy` composition capabilities remain retained in `ArkTraceAppSupport`.
 
 # Native product consumer startup and packaging
 

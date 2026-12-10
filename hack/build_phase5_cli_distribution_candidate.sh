@@ -266,6 +266,19 @@ run_external "license inventory copy failed" \
 run_external "third-party licenses copy failed" \
     /usr/bin/ditto --noqtn "$repository_root/third_party/trace-streamer/LICENSES" \
         "$app/Contents/Resources/Attribution/LICENSES"
+chmod 755 \
+    "$cli_resources/LICENSES" \
+    "$app/Contents/Resources/Attribution/LICENSES"
+chmod 644 \
+    "$cli_resources/zlib.htrace" \
+    "$cli_resources/LICENSE" \
+    "$cli_resources/THIRD_PARTY_NOTICES.md" \
+    "$cli_resources/license-inventory.json" \
+    "$cli_resources/LICENSES/"* \
+    "$app/Contents/Resources/Attribution/LICENSE" \
+    "$app/Contents/Resources/Attribution/THIRD_PARTY_NOTICES.md" \
+    "$app/Contents/Resources/Attribution/license-inventory.json" \
+    "$app/Contents/Resources/Attribution/LICENSES/"*
 
 info="$app/Contents/Info.plist"
 plutil -create xml1 "$info"

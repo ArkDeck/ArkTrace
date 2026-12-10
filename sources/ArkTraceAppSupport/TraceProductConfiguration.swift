@@ -95,7 +95,11 @@ public struct TraceProductViewStateBackupConfiguration: Hashable, Sendable {
         self.backupDirectory = backupDirectory.standardizedFileURL
     }
 
-    fileprivate static func disjoint(_ lhs: URL, _ rhs: URL) -> Bool {
+    package init(reviewedBackupDirectory: URL) {
+        backupDirectory = reviewedBackupDirectory.standardizedFileURL
+    }
+
+    package static func disjoint(_ lhs: URL, _ rhs: URL) -> Bool {
         let left = lhs.standardizedFileURL.pathComponents, right = rhs.standardizedFileURL.pathComponents
         return !left.starts(with: right) && !right.starts(with: left)
     }
@@ -180,7 +184,8 @@ public struct TraceProductConfiguration: Hashable, Sendable {
         reviewedRecentDocumentsKey: String,
         reviewedSignpostSubsystem: String,
         reviewedBundledParser: TraceBundledParserLocation,
-        reviewedBundledParserExecutionPolicy: TraceBundledParserExecutionPolicy
+        reviewedBundledParserExecutionPolicy: TraceBundledParserExecutionPolicy,
+        reviewedViewStateBackup: TraceProductViewStateBackupConfiguration? = nil
     ) {
         bundleURL = reviewedBundleURL.standardizedFileURL
         cacheDirectory = reviewedCacheDirectory.standardizedFileURL
@@ -189,7 +194,7 @@ public struct TraceProductConfiguration: Hashable, Sendable {
         signpostSubsystem = reviewedSignpostSubsystem
         bundledParser = reviewedBundledParser
         bundledParserExecutionPolicy = reviewedBundledParserExecutionPolicy
-        viewStateBackup = nil
+        viewStateBackup = reviewedViewStateBackup
     }
 
     private static func isBoundedIdentifier(

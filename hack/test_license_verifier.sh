@@ -22,12 +22,6 @@ cp "$repository_root/third_party/trace-streamer/source-lock.json" \
     "$temporary_root/third_party/trace-streamer/source-lock.json"
 cp -R "$repository_root/third_party/trace-streamer/LICENSES" \
     "$temporary_root/third_party/trace-streamer/LICENSES"
-cp "$repository_root/third_party/trace-streamer/windows-license-inventory.json" \
-    "$temporary_root/third_party/trace-streamer/windows-license-inventory.json"
-cp "$repository_root/third_party/trace-streamer/windows-toolchain-lock.json" \
-    "$temporary_root/third_party/trace-streamer/windows-toolchain-lock.json"
-cp -R "$repository_root/third_party/trace-streamer/LICENSES-windows" \
-    "$temporary_root/third_party/trace-streamer/LICENSES-windows"
 git -C "$temporary_root" add LICENSE THIRD_PARTY_NOTICES.md third_party
 
 verify() {
@@ -81,26 +75,7 @@ mv "$temporary_root/source-lock-mutated.json" \
 if verify; then fail "TraceStreamer notice/source-lock provenance drift was accepted"; fi
 cp "$repository_root/third_party/trace-streamer/source-lock.json" \
     "$temporary_root/third_party/trace-streamer/source-lock.json"
-
-windows_dir="$temporary_root/third_party/trace-streamer"
-jq '.compiler.sha256 = "0000000000000000000000000000000000000000000000000000000000000000"' \
-    "$repository_root/third_party/trace-streamer/windows-toolchain-lock.json" \
-    >"$windows_dir/windows-toolchain-lock.json"
-if verify; then fail "Windows compiler lock drift was accepted"; fi
-cp "$repository_root/third_party/trace-streamer/windows-toolchain-lock.json" \
-    "$windows_dir/windows-toolchain-lock.json"
-
-jq 'del(.staticRuntime[] | select(.name == "winpthreads"))' \
-    "$repository_root/third_party/trace-streamer/windows-license-inventory.json" \
-    >"$windows_dir/windows-license-inventory.json"
-if verify; then fail "missing Windows static-runtime notice was accepted"; fi
-cp "$repository_root/third_party/trace-streamer/windows-license-inventory.json" \
-    "$windows_dir/windows-license-inventory.json"
-
-printf 'undeclared\n' >"$windows_dir/LICENSES-windows/extra.txt"
-if verify; then fail "undeclared Windows license file was accepted"; fi
-rm -f -- "$windows_dir/LICENSES-windows/extra.txt"
-verify || fail "restored Windows evidence did not verify"
+verify || fail "restored evidence did not verify"
 
 [ "$(wc -c <"$temporary_root/error.log" | tr -d ' ')" -le 1024 ] \
     || fail "negative diagnostic exceeded its byte bound"

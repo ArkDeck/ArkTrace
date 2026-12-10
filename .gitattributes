@@ -1,39 +1,20 @@
-# Oracle receipts bind source and JSON bytes on both native checkout platforms.
+# Normalize source and contract text files to LF.
 *.swift text eol=lf
-*.rs text eol=lf
 *.py text eol=lf
 *.sh text eol=lf
 *.json text eol=lf
-*.toml text eol=lf
 *.md text eol=lf
 
 # Frozen unified diffs and producer logs bind exact upstream bytes.
 *.patch -text
 *.log -text
 
-# Original Swift construction SQL/logs retain their receipt-bound whitespace.
-/docs/migration-runs/archived-tool-evidence/parallel-summary-facts-canonical-20261004/fixtures/*.sql -text whitespace=-blank-at-eol,-blank-at-eof
-/rust/crates/arktrace-store/tests/fixtures/summary-*.sql -text whitespace=-blank-at-eol,-blank-at-eof
-/docs/migration-runs/archived-tool-evidence/parallel-summary-facts-canonical-20261004/verification/construction-seam-oracle-build.log whitespace=-blank-at-eol
-
-# Windows resource inputs participate in the recipe hash as exact bytes.
-third_party/trace-streamer/windows/** -text
-
 third_party/trace-streamer/LICENSES/hiperf-Apache-2.0.txt text eol=crlf
 third_party/trace-streamer/LICENSES/sqlite-Public-Domain.txt text eol=crlf
-# Windows license texts keep the exact bytes (CRLF for the mingw-builds archive copies).
-third_party/trace-streamer/LICENSES-windows/** -text
-
-# License hashes bind the exact upstream bytes, including line endings.
-rust/licenses/** -text
 
 # Linguist: generated evidence and vendored upstream bytes stay out of language stats.
 # These attributes do not change checkout bytes. -text and eol rules above still apply.
-docs/migration-runs/** linguist-generated
-tools/**/fixtures/** linguist-vendored
-**/*-oracle.json linguist-generated
 api/*.json linguist-generated
-rust/licenses/** linguist-vendored
 third_party/** linguist-vendored
 
 # Files larger than 500 KiB. CI checkouts set lfs: true so receipt hashes see the bytes.
@@ -42,28 +23,3 @@ test/fixtures/release-evidence/accessibility/minimum-targets-2fef7556.png filter
 test/fixtures/release-evidence/accessibility/minimum-window-2fef7556.png filter=lfs diff=lfs merge=lfs -text
 test/fixtures/traces/hiprofiler_data_ability.htrace filter=lfs diff=lfs merge=lfs -text
 test/fixtures/traces/trace_small_10.systrace filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-001-2026-10-02-small-oracle.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-007-009-2026-10-03-named-hot.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-007-010-2026-10-03-counters.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-007-2026-10-03-batch-queries.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-007-2026-10-03-density-queries.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-007-2026-10-03-frame-queries.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-007-2026-10-03-scheduling-queries.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-007-2026-10-03-search.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-007-parallel-summary-facts-canonical-2026-10-04.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-009-2026-10-03-mainline-analysis.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-010-2026-10-03-named-cli.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-010-2026-10-03-query-cli.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-011-2026-10-04-viewport-owner.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-012-2026-10-04-c-abi-owner.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-012-2026-10-04-event-sdk.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-012-2026-10-04-swift-sdk.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-012-2026-10-04-typed-directory-sdk.json filter=lfs diff=lfs merge=lfs -text
-docs/migration-runs/AT-RUST-2026-10-03-main-delivery.json filter=lfs diff=lfs merge=lfs -text
-rust/crates/arktrace-analysis/tests/fixtures/inputs.json filter=lfs diff=lfs merge=lfs -text
-rust/crates/arktrace-analysis/tests/fixtures/mainline-inputs.json filter=lfs diff=lfs merge=lfs -text
-rust/crates/arktrace-viewer/tests/fixtures/annotation-swift-oracle.json filter=lfs diff=lfs merge=lfs -text
-rust/crates/arktrace-viewer/tests/fixtures/navigation-swift-oracle.json filter=lfs diff=lfs merge=lfs -text
-rust/crates/arktrace-viewer/tests/fixtures/presentation-swift-oracle.json filter=lfs diff=lfs merge=lfs -text
-rust/crates/arktrace-viewer/tests/fixtures/snapshot-event-index-inputs.json filter=lfs diff=lfs merge=lfs -text
-rust/crates/arktrace-viewer/tests/fixtures/snapshot-event-index-swift-oracle.json filter=lfs diff=lfs merge=lfs -text

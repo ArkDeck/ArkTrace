@@ -357,6 +357,7 @@ run_external "product license copy failed" /usr/bin/ditto --noqtn \
     "$repository_root/LICENSE" "$final_root/LICENSE"
 run_external "third-party notice copy failed" /usr/bin/ditto --noqtn \
     "$repository_root/THIRD_PARTY_NOTICES.md" "$final_root/THIRD_PARTY_NOTICES.md"
+chmod 644 "$final_root/LICENSE" "$final_root/THIRD_PARTY_NOTICES.md"
 jq '{formatVersion: 1, id, status, message}' "$notary_response" \
     >"$final_root/notarization-receipt.json" \
     || fail "notarization receipt projection failed"

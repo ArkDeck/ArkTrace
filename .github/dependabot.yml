@@ -1,14 +1,7 @@
 version: 2
 updates:
-  # Cargo.lock lives in the Rust workspace. Package.swift currently has no
-  # remote dependencies; the Swift entry is here so a future package is covered.
-  - package-ecosystem: cargo
-    directory: /rust
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-
+  # Package.swift currently has no remote dependencies; the Swift entry is
+  # kept here so future package dependencies are covered automatically.
   - package-ecosystem: github-actions
     directory: /
     schedule:

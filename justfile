@@ -17,12 +17,8 @@ build-swift:
 build-app:
     sh hack/run-xcodebuild.sh
 
-# Build the Rust workspace with the pinned toolchain.
-build-rust:
-    python3 hack/run-cargo.py build
-
-# Build the Swift package and the Rust workspace.
-build: build-swift build-rust
+# Build the Swift package.
+build: build-swift
 
 # Test the Swift package. Pass an XCTest or Swift Testing filter.
 test-swift filter="":
@@ -34,32 +30,20 @@ test-swift filter="":
         sh hack/run-swiftpm.sh test
     fi
 
-# Test one Rust crate. Defaults to the CLI crate.
-test-rust crate="arktrace-cli":
-    python3 hack/run-cargo.py test -p {{crate}}
+# Run the default Swift test entry point.
+test: test-swift
 
-# Run the default Swift and Rust test entry points.
-test: test-swift test-rust
+# Compile the package-external API baseline consumer.
+api-baseline:
+    sh hack/test_api_baseline.sh
 
-# Type-check the Rust workspace, or one crate when crate is set.
-check-rust crate="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [[ -n "{{crate}}" ]]; then
-        python3 hack/run-cargo.py check -p "{{crate}}"
-    else
-        python3 hack/run-cargo.py check
-    fi
-
-# Check rustfmt on the pinned workspace.
-fmt:
-    python3 hack/run-cargo.py fmt --all -- --check
-
-# Format-check Rust, clippy one crate, and verify workspace edges.
-lint crate="arktrace-contract":
-    python3 hack/run-cargo.py fmt --all -- --check
-    python3 hack/run-cargo.py clippy -p {{crate}} --all-targets -- -D warnings
-    python3 hack/verify_rust_workspace.py
+# Run offline contract and license checks.
+contracts:
+    hack/verify_licenses.sh
+    hack/verify_trace_streamer_lock.sh
+    python3 hack/verify_arkdeck_contract.py --check
+    python3 hack/verify_migration_contracts.py
+    sh hack/test_ci_plan.sh
 
 # Print the CI lane plan for commits since origin/main. This does not run the lanes.
 ci-plan:

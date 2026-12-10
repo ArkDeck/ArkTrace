@@ -1,53 +1,14 @@
 # ArkDeck integration
 
-The Rust migration is defined in [the migration design](../archive/RUST_CORE_MIGRATION_DESIGN.md)
-and [tasks AT-RUST-017/018](../archive/RUST_CORE_MIGRATION_TASKS.md). It covers both the daemon's
-reviewed CLI distribution and the macOS App's directly linked Swift SDK. The current
-distribution and historical evidence below do not certify the future Rust or Windows builds.
-ArkDeck's 2026-09-25 ruling answers `trace.inspect` from the loaded reviewed CLI once two
-ArkTrace-side prerequisites land: offline inspection drops free-form quality messages instead
-of refusing the result, and a reviewed distribution is published from the revision ArkDeck
-links. Both are AT-RUST-001 deliverable 6 and do not wait for the Rust engine.
-
-ArkDeck consumes ArkTrace only through reviewed, typed analyzer operations. The production
-integration does not accept an executable path, argv array, shell fragment, raw SQL, GUI
-automation, HDC route, or RuntimeCapability from the caller.
+ArkDeck consumes ArkTrace as pure Swift package libraries (for its Trace workspace) and through reviewed, typed host-only `arktrace` CLI analyzer operations. The production integration does not accept an executable path, argv array, shell fragment, raw SQL, GUI automation, HDC route, or RuntimeCapability from the caller.
 
 ## Shared-source direction
 
-ArkTrace is the source owner for Core, Parser, Store, Runtime, Analysis, Rendering and the
-product-neutral document engine. ArkDeck should consume a pinned ArkTrace package revision and
-keep only its Artifact/Runtime bridge and product UI locally; it should not maintain renamed
-copies of those shared modules.
+ArkTrace is the source owner for Core, Parser, Store, Runtime, Analysis, Rendering and the product-neutral document engine (`ArkTraceAppSupport`). ArkDeck consumes a pinned ArkTrace Swift package revision and keeps only its Artifact/Runtime bridge and product UI locally; it does not maintain renamed copies of those shared modules.
 
-The 2026-10-06 native Rendering migration uses ABI/snapshot format **2**.
-The contract file is `api/ffi-v2.json`. An SDK consumer must rebuild with
-the matching generated headers/records and static library; format 1 is rejected. The current ArkTrace App and public consumer were checked against
-the new SDK. No ArkDeck SDK cutover or App acceptance is implied by that result;
-see the [native rendering run](../migration-runs/AT-RUST-011-013-2026-10-06-native-rendering.md).
+`TraceProductConfiguration` is the composition boundary for legitimate product differences. It fixes the consumer bundle, cache/staging/backup roots, recent-document preference key, signpost subsystem, bundle-relative parser/manifest locations, and `TraceBundledParserExecutionPolicy` (`.immutableSnapshot` or `.signedBundleInPlace`) before any trace is opened. The default factory is the standalone ArkTrace profile. ArkDeck constructs its own reviewed profile at its app composition root; request inputs cannot select or widen any of these values.
 
-`TraceProductConfiguration` is the composition boundary for legitimate product differences. It
-fixes the consumer bundle, cache/staging roots, recent-document preference key, signpost subsystem
-and bundle-relative parser/manifest locations before any trace is opened. The default factory is
-the standalone ArkTrace profile. ArkDeck must construct its own reviewed profile at its app
-composition root; request inputs cannot select or widen any of these values.
-
-Native consumers start that profile with
-`TraceRustProductRuntime.createBundled(configuration:publisherCodeIdentifierPrefix:)`.
-The factory retains the shared manifest, parser, private-directory and SDK
-admission checks. A consumer's publisher cannot be substituted with the
-standalone App's identity. Controllers close before the owner shuts down.
-
-Build-time preparation accepts the explicit `arkdeck` product for the existing
-`com.arkdeck.desktop` identifiers and `Contents/MacOS/trace_streamer` location.
-Its helper and parser inherit the App sandbox with exactly the app-sandbox
-and inherit entitlements; standalone tools retain their empty entitlement set.
-Unsigned artifacts remain compile-only. SDK staging accepts the consuming
-repository as its source anchor, allowing a cache-owned dependency checkout
-outside that repository without writing SDK artifacts into source.
-
-These interfaces do not update ArkDeck's pins, daemon CLI distribution or
-schema profile. The downstream PR must validate its actual App composition.
+These interfaces do not update ArkDeck's pins, daemon CLI distribution or schema profile. Any downstream ArkDeck change belongs in the ArkDeck repository.
 
 This source-dependency migration is incremental. Until ArkDeck deletes its migrated copies, a
 dependency bump is not proof of parity by itself; the downstream change must still run ArkTrace
@@ -96,32 +57,20 @@ pin that predates the bump, so it surfaces only when the distribution is rebuilt
 `95ab38d` moved the index schema from 2 to 3; ArkDeck PR #1340 carried the matching change. Diff a
 candidate's `provenance` block against those three literals before re-pinning.
 
-The current Rust migration moves ArkTrace's index schema to **4** for bounded args and
-dictionary lookup. The inspected ArkDeck Rust profile loader still sets `index_schema_version: 3`
-in `rust/crates/arkdeck-hoststore/src/arktrace_profile.rs`; summary and analysis validators compare
-the returned value exactly. Its Swift offline inspection adapter also compares an explicitly
-injected contract. A new schema-4 CLI candidate therefore needs a matching ArkDeck contract and
-fresh consumer validation before it can replace the reviewed distribution. This increment has
-not changed ArkDeck or re-pinned its distribution; its existing schema-3 fixtures and release
-records do not prove the new candidate compatible. See the
-[current migration record](../migration-runs/AT-RUST-007-013-2026-10-06-medium-queries.md).
-
-ArkTrace now exports those three literals in
+ArkTrace index schema version **4** adds bounded args and dictionary lookup indexes.
+ArkTrace exports its three release-coupled contract literals in
 [`api/arkdeck-contract.json`](../../api/arkdeck-contract.json):
 
-| JSON field | Swift constant | Rust constant |
-|---|---|---|
-| `parser_adapter_version` | `TraceStreamerProcessParser.adapterVersion` | `PARSER_ADAPTER_VERSION` |
-| `schema_adapter_version` | `TraceSchemaAdapter.version` | `SCHEMA_ADAPTER_VERSION` |
-| `index_schema_version` | `TraceDatabaseStagingPreparer.indexVersion` | `INDEX_SCHEMA_VERSION` |
+| JSON field | Swift constant |
+|---|---|
+| `parser_adapter_version` | `TraceStreamerProcessParser.adapterVersion` |
+| `schema_adapter_version` | `TraceSchemaAdapter.version` |
+| `index_schema_version` | `TraceDatabaseStagingPreparer.indexVersion` |
 
-`hack/verify_arkdeck_contract.py` fails when the file disagrees with either
-implementation or with `api/index-definitions.json`. ArkDeck should replace
-the hardcoded `index_schema_version: 3` in `arktrace_profile.rs`, and the matching
-parser and schema adapter literals, with a read of this file at the pinned
-ArkTrace revision. That consumption change belongs in ArkDeck; this repository
-does not vendor or update the ArkDeck profile. Until that lands, ArkDeck still
-compares jobs against schema 3.
+`hack/verify_arkdeck_contract.py` fails when the file disagrees with the Swift
+source constants or with `api/index-definitions.json`. Downstream consumers
+must align their profile literals with this contract at the pinned ArkTrace
+revision in their own repository.
 
 ## Real Artifact chain
 
