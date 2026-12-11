@@ -128,7 +128,8 @@ package struct TraceStreamerProcessParser: TraceParser {
         let configuredExecutableURL = configuredExecutableURL
         let configuredManifestURL = configuredManifestURL
         let executionMode = executionMode
-        let snapshotParentDirectory = identitySnapshotParentDirectory
+        let snapshotParentDirectory =
+            identitySnapshotParentDirectory
             ?? FileManager.default.temporaryDirectory
         let identityVerificationHook = identityVerificationHook
         let identityCleanupHook = identityCleanupHook
@@ -399,9 +400,11 @@ package struct TraceStreamerProcessParser: TraceParser {
         if let progress {
             stdoutObserver = { (chunk: Data) in
                 let text = String(decoding: chunk, as: UTF8.self)
-                guard let bytes = scanner.withLock({ scanner in
-                    scanner.consume(text)
-                }) else { return }
+                guard
+                    let bytes = scanner.withLock({ scanner in
+                        scanner.consume(text)
+                    })
+                else { return }
                 progress(
                     TraceLoadingProgress(
                         stage: .parsing,
@@ -605,8 +608,9 @@ package struct TraceStreamerProcessParser: TraceParser {
             try Task.checkCancellation()
 
             if let expected = prepared.verifiedSourceFileSnapshot {
-                guard try Self.sourceFileSnapshot(at: prepared.sourceSnapshotURL)
-                    == expected
+                guard
+                    try Self.sourceFileSnapshot(at: prepared.sourceSnapshotURL)
+                        == expected
                 else { throw Self.sourceChanged() }
             } else {
                 let sourceAfterParse: (sha256: String, byteCount: Int64)
@@ -825,7 +829,8 @@ package struct TraceStreamerProcessParser: TraceParser {
             throw destinationUnavailable(reason: "alreadyExists")
         }
 
-        let claimURL = destinationParent.appending(path: ".\(destinationName).arktrace-claim", directoryHint: .notDirectory)
+        let claimURL = destinationParent.appending(
+            path: ".\(destinationName).arktrace-claim", directoryHint: .notDirectory)
         var createdClaim = false
         do {
             try Data().write(to: claimURL, options: .withoutOverwriting)
@@ -852,7 +857,8 @@ package struct TraceStreamerProcessParser: TraceParser {
             guard !pathEntryExists(canonicalDestination) else {
                 throw destinationUnavailable(reason: "alreadyExists")
             }
-            let directory = destinationParent.appending(path: ".arktrace-parser-\(UUID().uuidString)", directoryHint: .isDirectory)
+            let directory = destinationParent.appending(
+                path: ".arktrace-parser-\(UUID().uuidString)", directoryHint: .isDirectory)
             try fm.createDirectory(at: directory, withIntermediateDirectories: false)
             try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
             workDirectory = directory
@@ -969,7 +975,8 @@ package struct TraceStreamerProcessParser: TraceParser {
     ) throws -> ParserSnapshot {
         try Task.checkCancellation()
         let fm = FileManager.default
-        let canonicalExecutable = configuredExecutableURL
+        let canonicalExecutable =
+            configuredExecutableURL
             .resolvingSymlinksInPath().standardizedFileURL
         let attributes = try? fm.attributesOfItem(atPath: canonicalExecutable.path)
         guard attributes?[.type] as? FileAttributeType == .typeRegular else {
@@ -978,9 +985,10 @@ package struct TraceStreamerProcessParser: TraceParser {
         guard fm.isExecutableFile(atPath: canonicalExecutable.path) else {
             throw unavailable(reason: "notExecutable")
         }
-        let manifestURL = (configuredManifestURL
+        let manifestURL =
+            (configuredManifestURL
             ?? canonicalExecutable.deletingLastPathComponent()
-                .appending(path: "manifest.json"))
+            .appending(path: "manifest.json"))
             .resolvingSymlinksInPath().standardizedFileURL
         let manifest = try TraceStreamerManifest.load(from: manifestURL)
 
@@ -988,7 +996,8 @@ package struct TraceStreamerProcessParser: TraceParser {
         if useParentDirectory {
             directory = parentDirectory
         } else {
-            directory = parentDirectory.appending(path: ".arktrace-identity-\(UUID().uuidString)", directoryHint: .isDirectory)
+            directory = parentDirectory.appending(
+                path: ".arktrace-identity-\(UUID().uuidString)", directoryHint: .isDirectory)
             try fm.createDirectory(at: directory, withIntermediateDirectories: false)
         }
 
@@ -1004,10 +1013,12 @@ package struct TraceStreamerProcessParser: TraceParser {
                     cleanupRemovalHook: cleanupRemovalHook
                 )
             case .signedBundleInPlace:
-                guard isSignedBundleLayout(
-                    executableURL: canonicalExecutable,
-                    manifestURL: manifestURL
-                ) else {
+                guard
+                    isSignedBundleLayout(
+                        executableURL: canonicalExecutable,
+                        manifestURL: manifestURL
+                    )
+                else {
                     throw unavailable(reason: "invalidSignedBundleLayout")
                 }
                 executableSnapshot = canonicalExecutable
@@ -1047,8 +1058,8 @@ package struct TraceStreamerProcessParser: TraceParser {
         else { return false }
         return manifestURL.standardizedFileURL
             == bundleURL
-                .appending(path: "Contents/Resources/TraceStreamer/manifest.json")
-                .standardizedFileURL
+            .appending(path: "Contents/Resources/TraceStreamer/manifest.json")
+            .standardizedFileURL
     }
 
     // MARK: - Process execution
@@ -1303,7 +1314,8 @@ package struct TraceStreamerProcessParser: TraceParser {
         // code in place, but still supplies its private per-invocation
         // current/TMP directory. Never derive cwd from an arbitrary source
         // argument: literal filenames may contain separators.
-        let workingDirectory = workingDirectoryURL
+        let workingDirectory =
+            workingDirectoryURL
             ?? executable.deletingLastPathComponent()
         process.currentDirectoryURL = workingDirectory
         process.environment = [
@@ -1421,7 +1433,8 @@ package struct TraceStreamerProcessParser: TraceParser {
         // Pinned TraceStreamer 4.3.7 reports its version and exits 1 for this
         // informational mode. Identity is therefore established by bounded
         // output parsing, not by pretending --version follows parse exit rules.
-        let text = (String(data: outcome.stdout.data, encoding: .utf8) ?? "")
+        let text =
+            (String(data: outcome.stdout.data, encoding: .utf8) ?? "")
             + "\n"
             + (String(data: outcome.stderr.data, encoding: .utf8) ?? "")
         guard let match = text.firstMatch(of: /version\s+([0-9][0-9A-Za-z.\-]*)/) else {
@@ -1782,7 +1795,8 @@ package struct TraceStreamerProcessParser: TraceParser {
         var quarantineURL: URL?
         var renameError: Int32 = 0
         for _ in 0..<8 {
-            let candidate = parent.appending(path: ".arktrace-rollback-\(UUID().uuidString)", directoryHint: .notDirectory)
+            let candidate = parent.appending(
+                path: ".arktrace-rollback-\(UUID().uuidString)", directoryHint: .notDirectory)
             let result = file.url.path.withCString { sourcePath in
                 candidate.path.withCString { quarantinePath in
                     unsafe Darwin.renameatx_np(

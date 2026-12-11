@@ -53,7 +53,8 @@ final class OfflineInspectionIntegrationTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: source), original, name)
             XCTAssertFalse(FileManager.default.fileExists(atPath: configuration.cacheDirectory.path))
             let descendants = FileManager.default.enumerator(atPath: configuration.stagingDirectory.path)
-            let databaseFiles = descendants?.allObjects.compactMap { $0 as? String }
+            let databaseFiles =
+                descendants?.allObjects.compactMap { $0 as? String }
                 .filter { $0.hasSuffix(".sqlite") || $0.hasSuffix(".db") } ?? []
             XCTAssertTrue(databaseFiles.isEmpty, name)
         }

@@ -6,6 +6,7 @@ import unittest
 
 import verify_arkdeck_contract
 import verify_migration_contracts
+from test_architecture_lint import ArchitectureLintTests  # noqa: F401
 
 
 class ContractVerifierTests(unittest.TestCase):

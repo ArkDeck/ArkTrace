@@ -41,9 +41,9 @@ final class HistoricalBugPropertyTests: XCTestCase {
         // Mix of 1-byte (ASCII), 2-byte (Latin), 3-byte (CJK/ellipsis), 4-byte (Emoji).
         let scalars: [UnicodeScalar] = [
             "a", "!", " ", "\n",
-            "\u{00E9}", "\u{00F1}", // 2 bytes
-            "\u{2026}", "\u{20AC}", "\u{4E2D}", "\u{6587}", // 3 bytes
-            "\u{1F600}", "\u{1F680}", "\u{1F9EA}", // 4 bytes
+            "\u{00E9}", "\u{00F1}",  // 2 bytes
+            "\u{2026}", "\u{20AC}", "\u{4E2D}", "\u{6587}",  // 3 bytes
+            "\u{1F600}", "\u{1F680}", "\u{1F9EA}",  // 4 bytes
         ]
 
         for trial in 0..<80 {
@@ -60,7 +60,8 @@ final class HistoricalBugPropertyTests: XCTestCase {
                 CLIApplication.writeStderrIfFits(inputBytes, maximumBytes: budget, writer: writer)
 
                 XCTAssertTrue(writer.stdout.isEmpty, "trial \(trial) budget \(budget): stdout must remain empty")
-                XCTAssertLessThanOrEqual(writer.stderr.count, budget, "trial \(trial) budget \(budget): exceeded byte budget")
+                XCTAssertLessThanOrEqual(
+                    writer.stderr.count, budget, "trial \(trial) budget \(budget): exceeded byte budget")
                 guard let decoded = String(validating: writer.stderr, as: UTF8.self) else {
                     XCTFail("trial \(trial) budget \(budget): emitted invalid UTF-8 bytes \(Array(writer.stderr))")
                     return

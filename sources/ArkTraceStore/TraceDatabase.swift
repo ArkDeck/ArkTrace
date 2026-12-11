@@ -172,7 +172,8 @@ final class TraceDatabase {
         for url: URL,
         sandboxedApplicationOverride: Bool?
     ) throws -> Bool {
-        let isSandboxed = sandboxedApplicationOverride
+        let isSandboxed =
+            sandboxedApplicationOverride
             ?? (ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil)
         guard isSandboxed else {
             return false
@@ -184,9 +185,11 @@ final class TraceDatabase {
             fileManager.temporaryDirectory,
         ].compactMap { $0?.standardizedFileURL }
         let path = url.standardizedFileURL.path
-        guard roots.contains(where: { root in
-            path == root.path || path.hasPrefix(root.path + "/")
-        }) else {
+        guard
+            roots.contains(where: { root in
+                path == root.path || path.hasPrefix(root.path + "/")
+            })
+        else {
             throw ArkTraceError(
                 code: .traceDatabaseInvalid,
                 stage: .openingDatabase,
@@ -213,15 +216,17 @@ final class TraceDatabase {
         let resolved = parent.path.withCString {
             unsafe Darwin.realpath($0, &canonicalParent)
         }
-        let openURL = unsafe resolved.map {
-            unsafe URL(filePath: String(cString: $0), directoryHint: .isDirectory)
-                .appending(path: url.lastPathComponent)
-        } ?? url
+        let openURL =
+            unsafe resolved.map {
+                unsafe URL(filePath: String(cString: $0), directoryHint: .isDirectory)
+                    .appending(path: url.lastPathComponent)
+            } ?? url
         let bindingDescriptor: Int32?
         let sqliteOpenPath: String
         let fileIdentity: TraceDatabaseFileIdentity?
         let fileSnapshot: TraceDatabaseFileSnapshot?
-        let sandboxedPrivateOpen = readOnly
+        let sandboxedPrivateOpen =
+            readOnly
             ? try Self.sandboxedPrivateReadOnlyOpen(
                 for: openURL,
                 sandboxedApplicationOverride: sandboxedApplicationOverride
@@ -292,19 +297,21 @@ final class TraceDatabase {
         }
         if sandboxedPrivateOpen {
             var reopened = stat()
-            let stable = openURL.path.withCString {
-                unsafe Darwin.lstat($0, &reopened)
-            } == 0
+            let stable =
+                openURL.path.withCString {
+                    unsafe Darwin.lstat($0, &reopened)
+                } == 0
                 && (reopened.st_mode & S_IFMT) == S_IFREG
-                && fileSnapshot == TraceDatabaseFileSnapshot(
-                    device: UInt64(reopened.st_dev),
-                    inode: UInt64(reopened.st_ino),
-                    byteCount: Int64(reopened.st_size),
-                    modificationSeconds: Int64(reopened.st_mtimespec.tv_sec),
-                    modificationNanoseconds: Int64(reopened.st_mtimespec.tv_nsec),
-                    statusChangeSeconds: Int64(reopened.st_ctimespec.tv_sec),
-                    statusChangeNanoseconds: Int64(reopened.st_ctimespec.tv_nsec)
-                )
+                && fileSnapshot
+                    == TraceDatabaseFileSnapshot(
+                        device: UInt64(reopened.st_dev),
+                        inode: UInt64(reopened.st_ino),
+                        byteCount: Int64(reopened.st_size),
+                        modificationSeconds: Int64(reopened.st_mtimespec.tv_sec),
+                        modificationNanoseconds: Int64(reopened.st_mtimespec.tv_nsec),
+                        statusChangeSeconds: Int64(reopened.st_ctimespec.tv_sec),
+                        statusChangeNanoseconds: Int64(reopened.st_ctimespec.tv_nsec)
+                    )
             guard stable else {
                 unsafe sqlite3_close_v2(db)
                 if let bindingDescriptor { _ = Darwin.close(bindingDescriptor) }
@@ -806,7 +813,8 @@ final class TraceDatabase {
         guard tableRows.count == 1, let withoutRowID = tableRows[0] else {
             return (nil, nil)
         }
-        let alias = withoutRowID == 0
+        let alias =
+            withoutRowID == 0
             ? ["rowid", "_rowid_", "oid"].first { !names.contains($0) }
             : nil
         return (withoutRowID, alias)

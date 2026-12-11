@@ -1,10 +1,11 @@
-@testable import ArkTraceCLI
 import ArkTraceCore
 import CryptoKit
 import Darwin
 import Foundation
 import MachO
 import XCTest
+
+@testable import ArkTraceCLI
 
 final class ExecutableIdentityTests: XCTestCase {
     func testCurrentResolverHashesTheMappedExecutableBytes() throws {
@@ -38,8 +39,10 @@ final class ExecutableIdentityTests: XCTestCase {
         let expected = SHA256.hash(data: original)
             .lowercaseHexString()
         XCTAssertEqual(revision, expected)
-        XCTAssertNotEqual(revision, SHA256.hash(data: replacement)
-            .lowercaseHexString())
+        XCTAssertNotEqual(
+            revision,
+            SHA256.hash(data: replacement)
+                .lowercaseHexString())
     }
 
     func testResolverRejectsPathThatIsNotTheMappedExecutable() throws {
@@ -52,10 +55,12 @@ final class ExecutableIdentityTests: XCTestCase {
             device: actual.device,
             inode: actual.inode &+ 1
         )
-        XCTAssertThrowsError(try CLIExecutableIdentityResolver(
-            executableURL: executable,
-            mappedIdentity: { different }
-        ).resolveBuildRevision()) { error in
+        XCTAssertThrowsError(
+            try CLIExecutableIdentityResolver(
+                executableURL: executable,
+                mappedIdentity: { different }
+            ).resolveBuildRevision()
+        ) { error in
             let typed = error as? ArkTraceError
             XCTAssertEqual(typed?.code, .internalError)
             XCTAssertEqual(typed?.stage, .encoding)
@@ -129,9 +134,11 @@ final class ExecutableIdentityTests: XCTestCase {
                         tv_nsec: originalModificationNanoseconds
                     ),
                 ]
-                guard timestamps.withUnsafeMutableBufferPointer({ buffer in
-                    futimens(descriptor, buffer.baseAddress)
-                }) == 0 else {
+                guard
+                    timestamps.withUnsafeMutableBufferPointer({ buffer in
+                        futimens(descriptor, buffer.baseAddress)
+                    }) == 0
+                else {
                     throw CocoaError(.fileWriteUnknown)
                 }
             }
@@ -163,10 +170,12 @@ final class ExecutableIdentityTests: XCTestCase {
         XCTAssertEqual(chmod(executable.path, 0o111), 0)
         defer { _ = chmod(executable.path, 0o600) }
 
-        XCTAssertThrowsError(try CLIExecutableIdentityResolver(
-            executableURL: executable,
-            mappedIdentity: { identity }
-        ).resolveBuildRevision()) { error in
+        XCTAssertThrowsError(
+            try CLIExecutableIdentityResolver(
+                executableURL: executable,
+                mappedIdentity: { identity }
+            ).resolveBuildRevision()
+        ) { error in
             let typed = error as? ArkTraceError
             XCTAssertEqual(typed?.code, .internalError)
             XCTAssertEqual(typed?.stage, .encoding)

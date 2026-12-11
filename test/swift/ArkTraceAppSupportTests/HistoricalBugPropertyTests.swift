@@ -39,7 +39,9 @@ final class HistoricalBugPropertyTests: XCTestCase {
     /// representable callstack ranges.
     func testPropertySelectedEventArgumentLookupHandlesAllTablesAndExtremeTimestamps() throws {
         var rng = SplitMix64(seed: 0xD945_9B40)
-        let allTables: [TraceEventTable] = [.schedSlice, .threadState, .callstack, .frameSlice, .measure, .processMeasure]
+        let allTables: [TraceEventTable] = [
+            .schedSlice, .threadState, .callstack, .frameSlice, .measure, .processMeasure,
+        ]
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
 
         for trial in 0..<300 {
@@ -65,11 +67,13 @@ final class HistoricalBugPropertyTests: XCTestCase {
 
             if table != .callstack {
                 XCTAssertThrowsError(try SelectedEventArgumentLookup(event: event, deadline: deadline)) { err in
-                    XCTAssertEqual(err as? SelectedEventArgumentLookup.Unqueryable, .unsupportedEventTable, "trial \(trial)")
+                    XCTAssertEqual(
+                        err as? SelectedEventArgumentLookup.Unqueryable, .unsupportedEventTable, "trial \(trial)")
                 }
             } else if start == .max && end == .max {
                 XCTAssertThrowsError(try SelectedEventArgumentLookup(event: event, deadline: deadline)) { err in
-                    XCTAssertEqual(err as? SelectedEventArgumentLookup.Unqueryable, .noRepresentableUpperBound, "trial \(trial)")
+                    XCTAssertEqual(
+                        err as? SelectedEventArgumentLookup.Unqueryable, .noRepresentableUpperBound, "trial \(trial)")
                 }
             } else {
                 let lookup = try SelectedEventArgumentLookup(event: event, deadline: deadline)

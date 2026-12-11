@@ -37,8 +37,9 @@ package enum TimelineGeometry {
         } else {
             delta = timeNs - viewport.range.startNs
         }
-        return CGFloat(Double(delta) / Double(viewport.range.durationNs)
-            * viewport.widthPoints)
+        return CGFloat(
+            Double(delta) / Double(viewport.range.durationNs)
+                * viewport.widthPoints)
     }
 
     public static func time(

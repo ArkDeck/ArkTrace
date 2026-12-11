@@ -2,9 +2,7 @@
 
 | Path | Contents |
 | --- | --- |
-| [design/](design/) | Current product design: specification, architecture, capture, and the pinned TraceStreamer |
-| [guides/](guides/) | CLI contract, macOS distribution, and ArkDeck integration |
-| [archive/](archive/) | Historical phase plans, archived migration records, and closed audits |
+| [design/](design/) | Product architecture, App-only HDC capture, and the pinned TraceStreamer build recipe |
+| [guides/](guides/) | CLI contract, macOS App & CLI distribution, and ArkDeck integration |
 
-The phase 6 gate reads [archive/PHASE_6_SCENARIO.md](archive/PHASE_6_SCENARIO.md).
-Capability living specs are the repository-root [openspec/](../openspec/README.md) tree, which is not this directory.
+Normative architecture, module-boundary, formatting, and contract invariants are enforced directly as executable checks in `test/swift/` and `hack/` (see [CONTRIBUTING.md](../CONTRIBUTING.md) and [justfile](../justfile)).

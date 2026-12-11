@@ -458,30 +458,31 @@ package struct TraceDeterministicAnalysisEngine: Sendable {
         _ request: TraceDeterministicAnalysisRequest,
         deadline: ContinuousClock.Instant
     ) async throws -> TraceDeterministicAnalysis {
-            try Self.check(deadline)
-            let metadata = try await repository.metadata()
-            guard request.range.endNs <= metadata.durationNs else {
-                throw ArkTraceError(
-                    code: .invalidArgument,
-                    stage: .request,
-                    message: "Analysis range exceeds trace duration"
-                )
-            }
-            try Self.check(deadline)
+        try Self.check(deadline)
+        let metadata = try await repository.metadata()
+        guard request.range.endNs <= metadata.durationNs else {
+            throw ArkTraceError(
+                code: .invalidArgument,
+                stage: .request,
+                message: "Analysis range exceeds trace duration"
+            )
+        }
+        try Self.check(deadline)
 
-            // Every distinct typed query retains its own Store limit. Sections
-            // whose reviewed query is byte-for-byte identical share that one
-            // immutable page; distinct limits or filters remain independent.
-            let cpuLimits = [
-                request.maximumCPUSlices, request.maximumProcessSlices,
-                request.maximumThreadSlices, request.maximumSchedulingEvents,
-                request.maximumHotEvents,
-            ]
-            var cpuQueryIndexes: [Int: Int] = [:]
-            var cpuQueries: [CpuSliceQuery] = []
-            for limit in cpuLimits where cpuQueryIndexes[limit] == nil {
-                cpuQueryIndexes[limit] = cpuQueries.count
-                cpuQueries.append(try CpuSliceQuery(
+        // Every distinct typed query retains its own Store limit. Sections
+        // whose reviewed query is byte-for-byte identical share that one
+        // immutable page; distinct limits or filters remain independent.
+        let cpuLimits = [
+            request.maximumCPUSlices, request.maximumProcessSlices,
+            request.maximumThreadSlices, request.maximumSchedulingEvents,
+            request.maximumHotEvents,
+        ]
+        var cpuQueryIndexes: [Int: Int] = [:]
+        var cpuQueries: [CpuSliceQuery] = []
+        for limit in cpuLimits where cpuQueryIndexes[limit] == nil {
+            cpuQueryIndexes[limit] = cpuQueries.count
+            cpuQueries.append(
+                try CpuSliceQuery(
                     range: request.range,
                     processKey: request.filters.processKey,
                     pid: request.filters.pid,
@@ -490,13 +491,14 @@ package struct TraceDeterministicAnalysisEngine: Sendable {
                     limit: limit,
                     deadline: deadline
                 ))
-            }
-            let sliceLimits = [request.maximumNamedSlices, request.maximumHotEvents]
-            var sliceQueryIndexes: [Int: Int] = [:]
-            var sliceQueries: [TraceSliceQuery] = []
-            for limit in sliceLimits where sliceQueryIndexes[limit] == nil {
-                sliceQueryIndexes[limit] = sliceQueries.count
-                sliceQueries.append(try TraceSliceQuery(
+        }
+        let sliceLimits = [request.maximumNamedSlices, request.maximumHotEvents]
+        var sliceQueryIndexes: [Int: Int] = [:]
+        var sliceQueries: [TraceSliceQuery] = []
+        for limit in sliceLimits where sliceQueryIndexes[limit] == nil {
+            sliceQueryIndexes[limit] = sliceQueries.count
+            sliceQueries.append(
+                try TraceSliceQuery(
                     range: request.range,
                     processKey: request.filters.processKey,
                     pid: request.filters.pid,
@@ -506,157 +508,158 @@ package struct TraceDeterministicAnalysisEngine: Sendable {
                     limit: limit,
                     deadline: deadline
                 ))
-            }
-            let stateQueries = [
-                try ThreadStateQuery(
-                    range: request.range,
-                    processKey: request.filters.processKey,
-                    pid: request.filters.pid,
-                    threadKey: request.filters.threadKey,
-                    tid: request.filters.tid,
-                    limit: request.maximumStateIntervals,
-                    deadline: deadline
-                ),
-                try ThreadStateQuery(
-                    range: request.range,
-                    processKey: request.filters.processKey,
-                    pid: request.filters.pid,
-                    threadKey: request.filters.threadKey,
-                    tid: request.filters.tid,
-                    state: .runnable,
-                    limit: request.maximumSchedulingEvents,
-                    deadline: deadline
-                ),
-            ]
-            let pages = try await repository.eventBatch(
-                TraceRepositoryEventBatch(
-                    cpuSlices: cpuQueries,
-                    threadStates: stateQueries,
-                    slices: sliceQueries
-                )
-            )
-            let cpuPage = pages.cpuSlices[cpuQueryIndexes[request.maximumCPUSlices]!]
-            let processPage = pages.cpuSlices[
-                cpuQueryIndexes[request.maximumProcessSlices]!
-            ]
-            let threadPage = pages.cpuSlices[
-                cpuQueryIndexes[request.maximumThreadSlices]!
-            ]
-            let schedulingCPUPage = pages.cpuSlices[
-                cpuQueryIndexes[request.maximumSchedulingEvents]!
-            ]
-            let hotCPUPage = pages.cpuSlices[cpuQueryIndexes[request.maximumHotEvents]!]
-            let statePage = pages.threadStates[0]
-            let schedulingStatePage = pages.threadStates[1]
-            let namedPage = pages.slices[sliceQueryIndexes[request.maximumNamedSlices]!]
-            let hotNamedPage = pages.slices[sliceQueryIndexes[request.maximumHotEvents]!]
-            try Self.check(deadline)
-
-            let cpu = try Self.cpuUtilization(cpuPage.items, request.range, deadline)
-            let processes = try Self.topProcesses(
-                processPage.items, request.range, request.topProcessLimit, deadline
-            )
-            let threads = try Self.topThreads(
-                threadPage.items, request.range, request.topThreadLimit, deadline
-            )
-            let states = try Self.stateDistribution(
-                statePage.items, request.range, deadline
-            )
-            let longCandidates = namedPage.items.sorted(by: Self.longSliceOrder)
-            try Self.check(deadline)
-            let longSlices = longCandidates.prefix(request.longSliceLimit).map(Self.longSlice)
-            let scheduling = try Self.schedulingLatency(
-                cpu: schedulingCPUPage,
-                states: schedulingStatePage,
-                capabilities: metadata.capabilities,
-                sampleLimit: request.schedulingSampleLimit,
-                deadline: deadline
-            )
-            let hotCandidates = try Self.hotIntervals(
-                cpu: hotCPUPage.items,
-                named: hotNamedPage.items,
+        }
+        let stateQueries = [
+            try ThreadStateQuery(
                 range: request.range,
-                bucketCount: request.hotBucketCount,
-                minimumLongSliceDurationNs: request.minimumLongSliceDurationNs,
+                processKey: request.filters.processKey,
+                pid: request.filters.pid,
+                threadKey: request.filters.threadKey,
+                tid: request.filters.tid,
+                limit: request.maximumStateIntervals,
                 deadline: deadline
-            )
-            let hot = Array(hotCandidates.prefix(request.hotIntervalLimit))
-
-            var issues = metadata.dataQuality.issues
-                + cpuPage.dataQuality.issues + processPage.dataQuality.issues
-                + threadPage.dataQuality.issues + statePage.dataQuality.issues
-                + namedPage.dataQuality.issues + schedulingCPUPage.dataQuality.issues
-                + schedulingStatePage.dataQuality.issues + hotCPUPage.dataQuality.issues
-                + hotNamedPage.dataQuality.issues
-            let overlapCPUCount = cpu.reduce(into: 0) {
-                if $1.rawRunningNs > request.range.durationNs { $0 += 1 }
-            }
-            if overlapCPUCount > 0 {
-                issues.append(
-                    TraceDataQualityIssue(
-                        category: .invalidValue,
-                        scope: "sched_slice.overlap",
-                        count: Int64(overlapCPUCount),
-                        message: "Raw scheduled time exceeded the selected range"
-                    )
-                )
-            }
-            let quality = Self.stableQuality(issues)
-            let sections = TraceDeterministicAnalysisSections(
-                cpuUtilization: .init(
-                    returnedCount: cpu.count,
-                    matchedCount: cpuPage.truncated ? nil : cpuPage.items.count,
-                    truncated: cpuPage.truncated
-                ),
-                topProcesses: .init(
-                    returnedCount: processes.items.count,
-                    matchedCount: processPage.truncated ? nil : processes.matched,
-                    truncated: processPage.truncated || processes.matched > processes.items.count
-                ),
-                topThreads: .init(
-                    returnedCount: threads.items.count,
-                    matchedCount: threadPage.truncated ? nil : threads.matched,
-                    truncated: threadPage.truncated || threads.matched > threads.items.count
-                ),
-                longSlices: .init(
-                    returnedCount: longSlices.count,
-                    matchedCount: namedPage.truncated ? nil : longCandidates.count,
-                    truncated: namedPage.truncated || longCandidates.count > longSlices.count
-                ),
-                threadStateDistribution: .init(
-                    returnedCount: states.count,
-                    matchedCount: statePage.truncated ? nil : statePage.items.count,
-                    truncated: statePage.truncated
-                ),
-                schedulingLatency: .init(
-                    returnedCount: scheduling.topSamples.count,
-                    matchedCount: schedulingCPUPage.truncated || schedulingStatePage.truncated
-                        ? nil : scheduling.count,
-                    truncated: scheduling.truncated
-                ),
-                hotIntervals: .init(
-                    returnedCount: hot.count,
-                    matchedCount: hotCPUPage.truncated || hotNamedPage.truncated
-                        ? nil : hotCandidates.count,
-                    truncated: hotCPUPage.truncated || hotNamedPage.truncated
-                        || hotCandidates.count > hot.count
-                )
-            )
-            try Self.check(deadline)
-            return TraceDeterministicAnalysis(
-                kind: .deterministicBatch,
-                parameters: Self.parameters(request),
+            ),
+            try ThreadStateQuery(
                 range: request.range,
-                cpuUtilization: cpu,
-                topProcesses: processes.items,
-                topThreads: threads.items,
-                longSlices: Array(longSlices),
-                threadStateDistribution: states,
-                schedulingLatency: scheduling,
-                hotIntervals: hot,
-                sections: sections,
-                dataQuality: quality
+                processKey: request.filters.processKey,
+                pid: request.filters.pid,
+                threadKey: request.filters.threadKey,
+                tid: request.filters.tid,
+                state: .runnable,
+                limit: request.maximumSchedulingEvents,
+                deadline: deadline
+            ),
+        ]
+        let pages = try await repository.eventBatch(
+            TraceRepositoryEventBatch(
+                cpuSlices: cpuQueries,
+                threadStates: stateQueries,
+                slices: sliceQueries
             )
+        )
+        let cpuPage = pages.cpuSlices[cpuQueryIndexes[request.maximumCPUSlices]!]
+        let processPage = pages.cpuSlices[
+            cpuQueryIndexes[request.maximumProcessSlices]!
+        ]
+        let threadPage = pages.cpuSlices[
+            cpuQueryIndexes[request.maximumThreadSlices]!
+        ]
+        let schedulingCPUPage = pages.cpuSlices[
+            cpuQueryIndexes[request.maximumSchedulingEvents]!
+        ]
+        let hotCPUPage = pages.cpuSlices[cpuQueryIndexes[request.maximumHotEvents]!]
+        let statePage = pages.threadStates[0]
+        let schedulingStatePage = pages.threadStates[1]
+        let namedPage = pages.slices[sliceQueryIndexes[request.maximumNamedSlices]!]
+        let hotNamedPage = pages.slices[sliceQueryIndexes[request.maximumHotEvents]!]
+        try Self.check(deadline)
+
+        let cpu = try Self.cpuUtilization(cpuPage.items, request.range, deadline)
+        let processes = try Self.topProcesses(
+            processPage.items, request.range, request.topProcessLimit, deadline
+        )
+        let threads = try Self.topThreads(
+            threadPage.items, request.range, request.topThreadLimit, deadline
+        )
+        let states = try Self.stateDistribution(
+            statePage.items, request.range, deadline
+        )
+        let longCandidates = namedPage.items.sorted(by: Self.longSliceOrder)
+        try Self.check(deadline)
+        let longSlices = longCandidates.prefix(request.longSliceLimit).map(Self.longSlice)
+        let scheduling = try Self.schedulingLatency(
+            cpu: schedulingCPUPage,
+            states: schedulingStatePage,
+            capabilities: metadata.capabilities,
+            sampleLimit: request.schedulingSampleLimit,
+            deadline: deadline
+        )
+        let hotCandidates = try Self.hotIntervals(
+            cpu: hotCPUPage.items,
+            named: hotNamedPage.items,
+            range: request.range,
+            bucketCount: request.hotBucketCount,
+            minimumLongSliceDurationNs: request.minimumLongSliceDurationNs,
+            deadline: deadline
+        )
+        let hot = Array(hotCandidates.prefix(request.hotIntervalLimit))
+
+        var issues =
+            metadata.dataQuality.issues
+            + cpuPage.dataQuality.issues + processPage.dataQuality.issues
+            + threadPage.dataQuality.issues + statePage.dataQuality.issues
+            + namedPage.dataQuality.issues + schedulingCPUPage.dataQuality.issues
+            + schedulingStatePage.dataQuality.issues + hotCPUPage.dataQuality.issues
+            + hotNamedPage.dataQuality.issues
+        let overlapCPUCount = cpu.reduce(into: 0) {
+            if $1.rawRunningNs > request.range.durationNs { $0 += 1 }
+        }
+        if overlapCPUCount > 0 {
+            issues.append(
+                TraceDataQualityIssue(
+                    category: .invalidValue,
+                    scope: "sched_slice.overlap",
+                    count: Int64(overlapCPUCount),
+                    message: "Raw scheduled time exceeded the selected range"
+                )
+            )
+        }
+        let quality = Self.stableQuality(issues)
+        let sections = TraceDeterministicAnalysisSections(
+            cpuUtilization: .init(
+                returnedCount: cpu.count,
+                matchedCount: cpuPage.truncated ? nil : cpuPage.items.count,
+                truncated: cpuPage.truncated
+            ),
+            topProcesses: .init(
+                returnedCount: processes.items.count,
+                matchedCount: processPage.truncated ? nil : processes.matched,
+                truncated: processPage.truncated || processes.matched > processes.items.count
+            ),
+            topThreads: .init(
+                returnedCount: threads.items.count,
+                matchedCount: threadPage.truncated ? nil : threads.matched,
+                truncated: threadPage.truncated || threads.matched > threads.items.count
+            ),
+            longSlices: .init(
+                returnedCount: longSlices.count,
+                matchedCount: namedPage.truncated ? nil : longCandidates.count,
+                truncated: namedPage.truncated || longCandidates.count > longSlices.count
+            ),
+            threadStateDistribution: .init(
+                returnedCount: states.count,
+                matchedCount: statePage.truncated ? nil : statePage.items.count,
+                truncated: statePage.truncated
+            ),
+            schedulingLatency: .init(
+                returnedCount: scheduling.topSamples.count,
+                matchedCount: schedulingCPUPage.truncated || schedulingStatePage.truncated
+                    ? nil : scheduling.count,
+                truncated: scheduling.truncated
+            ),
+            hotIntervals: .init(
+                returnedCount: hot.count,
+                matchedCount: hotCPUPage.truncated || hotNamedPage.truncated
+                    ? nil : hotCandidates.count,
+                truncated: hotCPUPage.truncated || hotNamedPage.truncated
+                    || hotCandidates.count > hot.count
+            )
+        )
+        try Self.check(deadline)
+        return TraceDeterministicAnalysis(
+            kind: .deterministicBatch,
+            parameters: Self.parameters(request),
+            range: request.range,
+            cpuUtilization: cpu,
+            topProcesses: processes.items,
+            topThreads: threads.items,
+            longSlices: Array(longSlices),
+            threadStateDistribution: states,
+            schedulingLatency: scheduling,
+            hotIntervals: hot,
+            sections: sections,
+            dataQuality: quality
+        )
     }
 
     private static func cpuUtilization(

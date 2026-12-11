@@ -51,8 +51,9 @@ struct TraceLicensesView: View {
 
             HStack {
                 Button("Show License Files in Finder") {
-                    guard let url = Bundle.main.resourceURL?
-                        .appending(path: "Licenses", directoryHint: .isDirectory)
+                    guard
+                        let url = Bundle.main.resourceURL?
+                            .appending(path: "Licenses", directoryHint: .isDirectory)
                     else { return }
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 }

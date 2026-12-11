@@ -151,8 +151,10 @@ final class TraceViewStateBackupTests: XCTestCase {
         let bundle = root.appending(path: "ArkTrace.app", directoryHint: .isDirectory)
         let helper = bundle.appending(path: "Contents/Helpers/trace_streamer")
         let manifest = bundle.appending(path: "Contents/Resources/TraceStreamer/manifest.json")
-        try FileManager.default.createDirectory(at: helper.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: manifest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: helper.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: manifest.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("parser fixture".utf8).write(to: helper)
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: helper.path)
         try Data("{}".utf8).write(to: manifest)

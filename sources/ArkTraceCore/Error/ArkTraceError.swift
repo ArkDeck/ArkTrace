@@ -239,8 +239,8 @@ public struct ArkTraceError: Error, Sendable {
         case .fixed(let required) where retryable != required:
             return .retryability
         case .conditional(let retryableReasons)
-            where retryable
-                && details["reason"].map(retryableReasons.contains) != true:
+        where retryable
+            && details["reason"].map(retryableReasons.contains) != true:
             return .retryability
         case .fixed, .conditional:
             return nil
@@ -265,7 +265,8 @@ public struct ArkTraceError: Error, Sendable {
     /// is not hidden by the event that triggered cleanup.
     public var isOwnershipCleanupFailure: Bool {
         guard publicContractViolation == nil,
-              let reason = details["reason"] else {
+            let reason = details["reason"]
+        else {
             return false
         }
         switch code {

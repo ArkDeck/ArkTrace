@@ -18,10 +18,12 @@ final class TimelineTimeLabelFormatTests: XCTestCase {
             processName: nil, threadName: nil, category: nil, state: nil,
             value: nil, unit: nil
         )
-        return try XCTUnwrap(TimelineNSView.tooltipText(for: TimelineDetailPrimitive(
-            trackID: TimelineTrackID(rawValue: "named-slice:1"),
-            eventKey: key, range: range, label: "worker", inspector: inspector
-        )))
+        return try XCTUnwrap(
+            TimelineNSView.tooltipText(
+                for: TimelineDetailPrimitive(
+                    trackID: TimelineTrackID(rawValue: "named-slice:1"),
+                    eventKey: key, range: range, label: "worker", inspector: inspector
+                )))
     }
 
     func testProductUnitsAndFractionsMatchLegacyPrintfRendering() throws {

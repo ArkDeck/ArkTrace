@@ -13,17 +13,24 @@ public struct TraceViewStateBackupPresentation: Hashable, Sendable {
         public let flagCount: Int
         public let persistentMarkCount: Int
         public let favoriteTrackCount: Int?
-        public init(backupIdentifier: String, documentSHA256: String, documentByteCount: UInt64,
-                    flagCount: Int, persistentMarkCount: Int, favoriteTrackCount: Int?) {
-            self.backupIdentifier = backupIdentifier; self.documentSHA256 = documentSHA256
-            self.documentByteCount = documentByteCount; self.flagCount = flagCount
-            self.persistentMarkCount = persistentMarkCount; self.favoriteTrackCount = favoriteTrackCount
+        public init(
+            backupIdentifier: String, documentSHA256: String, documentByteCount: UInt64,
+            flagCount: Int, persistentMarkCount: Int, favoriteTrackCount: Int?
+        ) {
+            self.backupIdentifier = backupIdentifier
+            self.documentSHA256 = documentSHA256
+            self.documentByteCount = documentByteCount
+            self.flagCount = flagCount
+            self.persistentMarkCount = persistentMarkCount
+            self.favoriteTrackCount = favoriteTrackCount
         }
     }
     public let status: Status
     public let receipt: Receipt?
     public let directory: URL?
     public init(status: Status, receipt: Receipt? = nil, directory: URL? = nil) {
-        self.status = status; self.receipt = receipt; self.directory = directory
+        self.status = status
+        self.receipt = receipt
+        self.directory = directory
     }
 }

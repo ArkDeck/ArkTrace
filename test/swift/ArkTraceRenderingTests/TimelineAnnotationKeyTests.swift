@@ -1,7 +1,8 @@
 import AppKit
 import ArkTraceCore
-@testable import ArkTraceRendering
 import XCTest
+
+@testable import ArkTraceRendering
 
 /// The annotation key cluster and the ruler gesture. Exercised through real
 /// synthesized events because the binding *is* the contract: upstream uses

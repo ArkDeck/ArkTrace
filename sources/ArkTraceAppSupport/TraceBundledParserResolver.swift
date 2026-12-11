@@ -38,7 +38,8 @@ package struct TraceBundledParserResolver: Sendable {
     public func resolve() throws -> TraceStreamerProcessParser {
         let executableURL = location.executableURL(in: bundleURL)
         let manifestURL = location.manifestURL(in: bundleURL)
-        guard Self.isRegularReadableFile(
+        guard
+            Self.isRegularReadableFile(
                 executableURL, inside: bundleURL, executable: true
             ),
             Self.isRegularReadableFile(
@@ -53,10 +54,11 @@ package struct TraceBundledParserResolver: Sendable {
                 retryable: true
             )
         }
-        let executionMode: TraceStreamerExecutionMode = switch executionPolicy {
-        case .immutableSnapshot: .immutableSnapshot
-        case .signedBundleInPlace: .signedBundleInPlace
-        }
+        let executionMode: TraceStreamerExecutionMode =
+            switch executionPolicy {
+            case .immutableSnapshot: .immutableSnapshot
+            case .signedBundleInPlace: .signedBundleInPlace
+            }
         return try TraceStreamerProcessParser(
             executableURL: executableURL,
             manifestURL: manifestURL,

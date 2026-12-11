@@ -116,9 +116,11 @@ final class TraceStreamerIdentityTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: executable.path))
 
         let formerLocation = bundle.appending(path: "Contents/MacOS/trace_streamer")
-        try FileManager.default.createDirectory(at: formerLocation.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: formerLocation.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: executable, to: formerLocation)
-        let formerParser = try TraceStreamerProcessParser(executableURL: formerLocation, manifestURL: manifest,
+        let formerParser = try TraceStreamerProcessParser(
+            executableURL: formerLocation, manifestURL: manifest,
             executionMode: .signedBundleInPlace)
         do {
             _ = try await formerParser.cacheIdentity()
@@ -264,7 +266,8 @@ final class TraceStreamerIdentityTests: XCTestCase {
     func testBoundedPipeSinkDrainsTrailingVersionBytesThroughEOF() throws {
         for iteration in 0..<100 {
             let sink = TraceStreamerProcessParser.BoundedPipeSink(capacity: 4_096)
-            let payload = Data(repeating: 0x78, count: 3_000)
+            let payload =
+                Data(repeating: 0x78, count: 3_000)
                 + Data("\ntrace_streamer version 4.3.7\n".utf8)
             try sink.pipe.fileHandleForWriting.write(contentsOf: payload)
             try sink.pipe.fileHandleForWriting.close()
@@ -333,7 +336,8 @@ final class TraceStreamerIdentityTests: XCTestCase {
     }
 
     func testChildInvocationUsesLiteralArgumentsAndFixedNoMetaFlag() async throws {
-        let fixture = try makeExecutableScript("""
+        let fixture = try makeExecutableScript(
+            """
             for argument in "$@"; do
                 print -r -- "$argument"
             done
@@ -372,9 +376,10 @@ final class TraceStreamerIdentityTests: XCTestCase {
             "DYLD_PRINT_ENV": "1",
             "ARKTRACE_PARENT_SECRET": "must-not-reach-child",
         ]
-        let previous = Dictionary(uniqueKeysWithValues: keysAndValues.keys.map {
-            ($0, ProcessInfo.processInfo.environment[$0])
-        })
+        let previous = Dictionary(
+            uniqueKeysWithValues: keysAndValues.keys.map {
+                ($0, ProcessInfo.processInfo.environment[$0])
+            })
         for (key, value) in keysAndValues { setenv(key, value, 1) }
         defer {
             for (key, value) in previous {
@@ -386,8 +391,9 @@ final class TraceStreamerIdentityTests: XCTestCase {
             executable: URL(filePath: "/usr/bin/env"),
             arguments: []
         )
-        let childEnvironment = Dictionary(uniqueKeysWithValues:
-            String(decoding: direct.stdout.data, as: UTF8.self)
+        let childEnvironment = Dictionary(
+            uniqueKeysWithValues:
+                String(decoding: direct.stdout.data, as: UTF8.self)
                 .split(separator: "\n")
                 .compactMap { line -> (String, String)? in
                     let fields = line.split(separator: "=", maxSplits: 1).map(String.init)
@@ -405,7 +411,8 @@ final class TraceStreamerIdentityTests: XCTestCase {
         )
         XCTAssertFalse(String(decoding: direct.stderr.data, as: UTF8.self).contains("DYLD"))
 
-        let directory = FileManager.default.temporaryDirectory.appending(path: "arktrace-environment-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let directory = FileManager.default.temporaryDirectory.appending(
+            path: "arktrace-environment-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
         let parser = try TraceStreamerProcessParser(executableURL: Self.binaryURL)
@@ -420,7 +427,8 @@ final class TraceStreamerIdentityTests: XCTestCase {
     }
 
     func testChildDiagnosticsRemainBoundedUnderLargeOutput() async throws {
-        let fixture = try makeExecutableScript("""
+        let fixture = try makeExecutableScript(
+            """
             head -c 1048576 /dev/zero
             head -c 1048576 /dev/zero >&2
             """)
@@ -625,17 +633,20 @@ final class TraceStreamerIdentityTests: XCTestCase {
 
     private func waitForPreparedSnapshots(in directory: URL) async throws -> Bool {
         for _ in 0..<2_000 {
-            let children = (try? FileManager.default.contentsOfDirectory(
-                at: directory,
-                includingPropertiesForKeys: nil
-            )) ?? []
+            let children =
+                (try? FileManager.default.contentsOfDirectory(
+                    at: directory,
+                    includingPropertiesForKeys: nil
+                )) ?? []
             for child in children where child.lastPathComponent.hasPrefix(".arktrace-parser-") {
                 let executable = child.appending(path: "trace_streamer")
                 let source = child.appending(path: "source.trace")
-                let executableMode = (try? FileManager.default.attributesOfItem(
-                    atPath: executable.path)[.posixPermissions] as? NSNumber)?.intValue
-                let sourceMode = (try? FileManager.default.attributesOfItem(
-                    atPath: source.path)[.posixPermissions] as? NSNumber)?.intValue
+                let executableMode =
+                    (try? FileManager.default.attributesOfItem(
+                        atPath: executable.path)[.posixPermissions] as? NSNumber)?.intValue
+                let sourceMode =
+                    (try? FileManager.default.attributesOfItem(
+                        atPath: source.path)[.posixPermissions] as? NSNumber)?.intValue
                 if executableMode == 0o500, sourceMode == 0o400 {
                     return true
                 }
@@ -719,7 +730,8 @@ final class TraceStreamerIdentityTests: XCTestCase {
                 do {
                     _ = try await parser.identity()
                     return .success
-                } catch let error as ArkTraceError where
+                } catch let error as ArkTraceError
+                    where
                     error.code == .cancelled && error.stage == .preparing
                 {
                     return .cancelled
@@ -757,7 +769,8 @@ final class TraceStreamerIdentityTests: XCTestCase {
                 do {
                     _ = try await parser.identity()
                     return .success
-                } catch let error as ArkTraceError where
+                } catch let error as ArkTraceError
+                    where
                     error.code == .cancelled && error.stage == .preparing
                 {
                     return .cancelled
@@ -800,10 +813,11 @@ final class TraceStreamerIdentityTests: XCTestCase {
                 do {
                     _ = try await parser.identity()
                     return .success
-                } catch let error as ArkTraceError where
+                } catch let error as ArkTraceError
+                    where
                     error.code == .traceParseFailed
-                        && error.stage == .preparing
-                        && error.details["reason"] == "identityCleanupFailed"
+                    && error.stage == .preparing
+                    && error.details["reason"] == "identityCleanupFailed"
                 {
                     return .cleanupFailed
                 } catch {
@@ -913,11 +927,11 @@ final class TraceStreamerIdentityTests: XCTestCase {
 
         let arm64 = directory.appending(path: "arm64")
         try Data([0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0x00, 0x00, 0x01]).write(to: arm64)
-        let x86_64 = directory.appending(path: "x86_64")
-        try Data([0xcf, 0xfa, 0xed, 0xfe, 0x07, 0x00, 0x00, 0x01]).write(to: x86_64)
+        let x8664Binary = directory.appending(path: "x86_64")
+        try Data([0xcf, 0xfa, 0xed, 0xfe, 0x07, 0x00, 0x00, 0x01]).write(to: x8664Binary)
 
         XCTAssertEqual(try TraceStreamerBinaryInspector.architecture(at: arm64), "arm64")
-        XCTAssertEqual(try TraceStreamerBinaryInspector.architecture(at: x86_64), "x86_64")
+        XCTAssertEqual(try TraceStreamerBinaryInspector.architecture(at: x8664Binary), "x86_64")
     }
 
     func testDriftDetectedAfterInitializationBeforeDestinationMutation() async throws {
@@ -1125,7 +1139,8 @@ final class TraceStreamerIdentityTests: XCTestCase {
                         destination: destination
                     )
                     return .success
-                } catch let error as ArkTraceError where
+                } catch let error as ArkTraceError
+                    where
                     error.code == .cancelled && error.stage == .preparing
                 {
                     return .cancelled
@@ -1172,7 +1187,8 @@ final class TraceStreamerIdentityTests: XCTestCase {
                         destination: destination
                     )
                     return .success
-                } catch let error as ArkTraceError where
+                } catch let error as ArkTraceError
+                    where
                     error.code == .cancelled && error.stage == .parsing
                 {
                     return .cancelled
@@ -1221,7 +1237,8 @@ final class TraceStreamerIdentityTests: XCTestCase {
                         destination: destination
                     )
                     return .success
-                } catch let error as ArkTraceError where
+                } catch let error as ArkTraceError
+                    where
                     error.code == .cancelled && error.stage == .parsing
                 {
                     return .cancelled
@@ -1271,7 +1288,8 @@ final class TraceStreamerIdentityTests: XCTestCase {
                         destination: destination
                     )
                     return .success
-                } catch let error as ArkTraceError where
+                } catch let error as ArkTraceError
+                    where
                     error.code == .cancelled && error.stage == .parsing
                 {
                     return .cancelled
@@ -1331,12 +1349,13 @@ final class TraceStreamerIdentityTests: XCTestCase {
                         destination: destination
                     )
                     return .success
-                } catch let error as ArkTraceError where
+                } catch let error as ArkTraceError
+                    where
                     error.code == .traceParseFailed
-                        && error.stage == .parsing
-                        && error.details == ["reason": "readyRollbackFailed"]
-                        && !error.message.contains(directory.path)
-                        && !error.details.values.contains(where: { $0.contains(directory.path) })
+                    && error.stage == .parsing
+                    && error.details == ["reason": "readyRollbackFailed"]
+                    && !error.message.contains(directory.path)
+                    && !error.details.values.contains(where: { $0.contains(directory.path) })
                 {
                     return .cleanupFailed
                 } catch {
@@ -1399,7 +1418,8 @@ final class TraceStreamerIdentityTests: XCTestCase {
                         destination: destination
                     )
                     return .success
-                } catch let error as ArkTraceError where
+                } catch let error as ArkTraceError
+                    where
                     error.code == .cancelled && error.stage == .parsing
                 {
                     return .cancelled
@@ -1448,10 +1468,11 @@ final class TraceStreamerIdentityTests: XCTestCase {
                         destination: destination
                     )
                     return .success
-                } catch let error as ArkTraceError where
+                } catch let error as ArkTraceError
+                    where
                     error.code == .traceParseFailed
-                        && error.stage == .parsing
-                        && error.details["reason"] == "stagingCleanupFailed"
+                    && error.stage == .parsing
+                    && error.details["reason"] == "stagingCleanupFailed"
                 {
                     return .cleanupFailed
                 } catch {
@@ -1500,10 +1521,11 @@ final class TraceStreamerIdentityTests: XCTestCase {
                         destination: destination
                     )
                     return .success
-                } catch let error as ArkTraceError where
+                } catch let error as ArkTraceError
+                    where
                     error.code == .traceParseFailed
-                        && error.stage == .parsing
-                        && error.details["reason"] == "readyRollbackFailed"
+                    && error.stage == .parsing
+                    && error.details["reason"] == "readyRollbackFailed"
                 {
                     return .cleanupFailed
                 } catch {

@@ -270,32 +270,33 @@ enum TraceCaptureConfigurationBuilder {
         let categoryLines = request.profile.hitraceCategories.map {
             "      hitrace_categories: \"\($0)\""
         }
-        return ([
-            "request_id: 1",
-            "session_config {",
-            "  buffers {",
-            "    pages: \(sessionPages)",
-            "  }",
-            "  result_file: \"\(remoteTracePath)\"",
-            "  sample_duration: \(durationMilliseconds)",
-            "}",
-            "plugin_configs {",
-            "  plugin_name: \"ftrace-plugin\"",
-            "  sample_interval: 1000",
-            "  config_data {",
-        ] + eventLines + categoryLines + [
-            "      hitrace_time: \(request.durationSeconds)",
-            "      buffer_size_kb: \(bufferSizeKB)",
-            "      flush_interval_ms: 1000",
-            "      flush_threshold_kb: 4096",
-            "      parse_ksyms: true",
-            "      clock: \"mono\"",
-            "      trace_period_ms: 200",
-            "      debug_on: false",
-            "  }",
-            "}",
-            "",
-        ]).joined(separator: "\n")
+        return
+            ([
+                "request_id: 1",
+                "session_config {",
+                "  buffers {",
+                "    pages: \(sessionPages)",
+                "  }",
+                "  result_file: \"\(remoteTracePath)\"",
+                "  sample_duration: \(durationMilliseconds)",
+                "}",
+                "plugin_configs {",
+                "  plugin_name: \"ftrace-plugin\"",
+                "  sample_interval: 1000",
+                "  config_data {",
+            ] + eventLines + categoryLines + [
+                "      hitrace_time: \(request.durationSeconds)",
+                "      buffer_size_kb: \(bufferSizeKB)",
+                "      flush_interval_ms: 1000",
+                "      flush_threshold_kb: 4096",
+                "      parse_ksyms: true",
+                "      clock: \"mono\"",
+                "      trace_period_ms: 200",
+                "      debug_on: false",
+                "  }",
+                "}",
+                "",
+            ]).joined(separator: "\n")
     }
 }
 
@@ -379,10 +380,11 @@ struct HDCProcessOutcome: Sendable {
     }
 }
 
-typealias HDCProcessRunner = @Sendable (
-    _ executableURL: URL,
-    _ arguments: [String]
-) async throws -> HDCProcessOutcome
+typealias HDCProcessRunner =
+    @Sendable (
+        _ executableURL: URL,
+        _ arguments: [String]
+    ) async throws -> HDCProcessOutcome
 
 private final class HDCProcessBox: @unchecked Sendable {
     private enum State {
@@ -966,11 +968,12 @@ struct HDCTraceCaptureClient: Sendable {
 
 typealias TraceCaptureDeviceDiscovery = @Sendable (URL) async throws -> [TraceCaptureDevice]
 typealias HDCVersionLookup = @Sendable (URL) async -> String?
-typealias TraceCaptureOperation = @Sendable (
-    URL,
-    TraceCaptureRequest,
-    @escaping @Sendable (TraceCaptureStage) -> Void
-) async throws -> URL
+typealias TraceCaptureOperation =
+    @Sendable (
+        URL,
+        TraceCaptureRequest,
+        @escaping @Sendable (TraceCaptureStage) -> Void
+    ) async throws -> URL
 
 @MainActor
 @Observable

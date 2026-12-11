@@ -91,9 +91,11 @@ final class TraceDocumentControllerTests: XCTestCase {
             guard capabilities.cpuScheduling else { return .unavailable }
             let cpus = Array(Set(cpuRows.map(\.cpu))).sorted()
             return TraceCPUCatalog(
-                cpus: TraceEventPage(items: cpus.prefix(query.limit).map { TraceCPUIdentity(cpu: $0) },
+                cpus: TraceEventPage(
+                    items: cpus.prefix(query.limit).map { TraceCPUIdentity(cpu: $0) },
                     truncated: cpus.count > query.limit),
-                activity: TraceEventPage(items: cpuRows.prefix(query.activityLimit).map { TraceCPUActivity(processKey: $0.processKey) },
+                activity: TraceEventPage(
+                    items: cpuRows.prefix(query.activityLimit).map { TraceCPUActivity(processKey: $0.processKey) },
                     truncated: cpuRows.count > query.activityLimit)
             )
         }
@@ -197,8 +199,8 @@ final class TraceDocumentControllerTests: XCTestCase {
         let controller = TraceDocumentController(
             recentStore: TraceRecentDocumentStore(defaults: defaults), maintenance: nil,
             opener: { _, _ in
-            TraceOpenedDocument(repository: repository, cacheHit: false, cacheMetadata: nil, close: {})
-        })
+                TraceOpenedDocument(repository: repository, cacheHit: false, cacheMetadata: nil, close: {})
+            })
         let source = FileManager.default.temporaryDirectory
             .appending(path: "arktrace-range-failure-\(UUID().uuidString).htrace")
         FileManager.default.createFile(atPath: source.path, contents: Data())
@@ -244,8 +246,8 @@ final class TraceDocumentControllerTests: XCTestCase {
         let controller = TraceDocumentController(
             recentStore: TraceRecentDocumentStore(defaults: defaults), maintenance: nil,
             opener: { _, _ in
-            TraceOpenedDocument(repository: repository, cacheHit: false, cacheMetadata: nil, close: {})
-        })
+                TraceOpenedDocument(repository: repository, cacheHit: false, cacheMetadata: nil, close: {})
+            })
         let source = FileManager.default.temporaryDirectory
             .appending(path: "arktrace-range-stale-\(UUID().uuidString).htrace")
         FileManager.default.createFile(atPath: source.path, contents: Data())
@@ -323,7 +325,10 @@ final class TraceDocumentControllerTests: XCTestCase {
         func waitUntilReached() async {
             while continuation == nil { await Task.yield() }
         }
-        func release() { continuation?.resume(); continuation = nil }
+        func release() {
+            continuation?.resume()
+            continuation = nil
+        }
     }
 
     func testLateCloseDoesNotClearAReplacementDocument() async throws {
@@ -331,24 +336,30 @@ final class TraceDocumentControllerTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let barrier = FirstCloseBarrier()
-        let controller = TraceDocumentController(recentStore: TraceRecentDocumentStore(defaults: defaults),
-            maintenance: nil, opener: { source, _ in
+        let controller = TraceDocumentController(
+            recentStore: TraceRecentDocumentStore(defaults: defaults),
+            maintenance: nil,
+            opener: { source, _ in
                 let first = source.lastPathComponent == "first.htrace"
-                return TraceOpenedDocument(repository: Repository(identity: first ? "a" : "e"),
+                return TraceOpenedDocument(
+                    repository: Repository(identity: first ? "a" : "e"),
                     cacheHit: false, cacheMetadata: nil, close: { if first { await barrier.close() } })
             })
-        let root = FileManager.default.temporaryDirectory.appending(path: "arktrace-close-generation-\(UUID().uuidString)")
+        let root = FileManager.default.temporaryDirectory.appending(
+            path: "arktrace-close-generation-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
         let first = root.appending(path: "first.htrace"), second = root.appending(path: "second.htrace")
-        try Data().write(to: first); try Data().write(to: second)
+        try Data().write(to: first)
+        try Data().write(to: second)
         controller.open(first)
         while controller.phase != .ready { await Task.yield() }
         let closing = Task { await controller.close() }
         await barrier.waitUntilReached()
         controller.open(second)
         while controller.phase != .ready { await Task.yield() }
-        await barrier.release(); await closing.value
+        await barrier.release()
+        await closing.value
         XCTAssertEqual(controller.phase, .ready)
         XCTAssertEqual(controller.sourceURL, second)
         XCTAssertEqual(controller.metadata?.traceSHA256, String(repeating: "e", count: 64))
@@ -375,12 +386,20 @@ final class TraceDocumentControllerTests: XCTestCase {
         let first = FirstOpenBarrier(), second = FirstOpenBarrier(), recorder = CloseRecorder()
         let firstStarted = expectation(description: "first open blocked")
         let secondStarted = expectation(description: "replacement open blocked")
-        let controller = TraceDocumentController(recentStore: try viewStateRecentStore(), maintenance: nil,
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(), maintenance: nil,
             opener: { source, _ in
                 let name = source.lastPathComponent
-                if name == "first.htrace" { firstStarted.fulfill(); await first.wait() }
-                if name == "second.htrace" { secondStarted.fulfill(); await second.wait() }
-                return TraceOpenedDocument(repository: Repository(identity: "a"), cacheHit: false,
+                if name == "first.htrace" {
+                    firstStarted.fulfill()
+                    await first.wait()
+                }
+                if name == "second.htrace" {
+                    secondStarted.fulfill()
+                    await second.wait()
+                }
+                return TraceOpenedDocument(
+                    repository: Repository(identity: "a"), cacheHit: false,
                     cacheMetadata: nil, close: { await recorder.append(name) })
             })
         let root = FileManager.default.temporaryDirectory.appending(path: "arktrace-product-join-\(UUID().uuidString)")
@@ -388,22 +407,30 @@ final class TraceDocumentControllerTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let urls = ["first.htrace", "second.htrace", "current.htrace", "denied.htrace"].map { root.appending(path: $0) }
         for url in urls { try Data().write(to: url) }
-        controller.open(urls[0]); await fulfillment(of: [firstStarted], timeout: 5)
-        controller.open(urls[1]); await fulfillment(of: [secondStarted], timeout: 5)
-        controller.open(urls[2]); try await waitForViewStateDocument(controller)
+        controller.open(urls[0])
+        await fulfillment(of: [firstStarted], timeout: 5)
+        controller.open(urls[1])
+        await fulfillment(of: [secondStarted], timeout: 5)
+        controller.open(urls[2])
+        try await waitForViewStateDocument(controller)
         var finished = false
-        let stopping = Task { try await controller.closeForProductShutdown(); finished = true }
+        let stopping = Task {
+            try await controller.closeForProductShutdown()
+            finished = true
+        }
         for _ in 0..<20 { await Task.yield() }
         XCTAssertFalse(finished, "retired opens still own work despite cancellation")
         controller.open(urls[3])
         await first.release()
         for _ in 0..<20 { await Task.yield() }
         XCTAssertFalse(finished, "every retired open must join")
-        await second.release(); try await stopping.value
+        await second.release()
+        try await stopping.value
         let closed = await recorder.values()
         XCTAssertEqual(closed.sorted(), ["current.htrace", "first.htrace", "second.htrace"])
         XCTAssertEqual(controller.phase, .idle)
-        controller.open(urls[3]); try await controller.closeForProductShutdown()
+        controller.open(urls[3])
+        try await controller.closeForProductShutdown()
         XCTAssertEqual(controller.phase, .idle)
         let after = await recorder.values()
         XCTAssertEqual(after, closed, "completed shutdown must not close a session twice")
@@ -411,133 +438,223 @@ final class TraceDocumentControllerTests: XCTestCase {
 
     func testProductShutdownJoinsBackupBeforeClosingAndIgnoresCallerCancellation() async throws {
         let gate = FirstCloseBarrier(), sink = ViewStateSink(), backup = BackupSink()
-        let access = TraceViewStateAccess(load: { TraceViewStateStore.Restored() }, save: { await sink.save($0) },
-            backup: { await gate.close(); return await backup.backup() })
-        let controller = TraceDocumentController(recentStore: try viewStateRecentStore(), maintenance: nil,
-            opener: { _, _ in TraceOpenedDocument(repository: Repository(identity: "a"), cacheHit: false,
-                cacheMetadata: nil, viewStateAccess: access, close: { await sink.close() }) })
-        let source = try viewStateSource(); defer { try? FileManager.default.removeItem(at: source) }
-        controller.open(source); try await waitForViewStateDocument(controller)
+        let access = TraceViewStateAccess(
+            load: { TraceViewStateStore.Restored() }, save: { await sink.save($0) },
+            backup: {
+                await gate.close()
+                return await backup.backup()
+            })
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(), maintenance: nil,
+            opener: { _, _ in
+                TraceOpenedDocument(
+                    repository: Repository(identity: "a"), cacheHit: false,
+                    cacheMetadata: nil, viewStateAccess: access, close: { await sink.close() })
+            })
+        let source = try viewStateSource()
+        defer { try? FileManager.default.removeItem(at: source) }
+        controller.open(source)
+        try await waitForViewStateDocument(controller)
         controller.backupViewState(sessionID: controller.annotationSessionID)
         await gate.waitUntilReached()
         var firstFinished = false, secondFinished = false
-        let first = Task { try await controller.closeForProductShutdown(); firstFinished = true }
-        let second = Task { try await controller.closeForProductShutdown(); secondFinished = true }
+        let first = Task {
+            try await controller.closeForProductShutdown()
+            firstFinished = true
+        }
+        let second = Task {
+            try await controller.closeForProductShutdown()
+            secondFinished = true
+        }
         first.cancel()
         for _ in 0..<20 { await Task.yield() }
-        XCTAssertFalse(firstFinished); XCTAssertFalse(secondFinished)
-        let (_, before) = await sink.snapshot(); XCTAssertEqual(before, 0)
-        await gate.release(); try await first.value; try await second.value
-        let (_, after) = await sink.snapshot(); XCTAssertEqual(after, 1)
+        XCTAssertFalse(firstFinished)
+        XCTAssertFalse(secondFinished)
+        let (_, before) = await sink.snapshot()
+        XCTAssertEqual(before, 0)
+        await gate.release()
+        try await first.value
+        try await second.value
+        let (_, after) = await sink.snapshot()
+        XCTAssertEqual(after, 1)
         XCTAssertNil(controller.viewStateBackup, "cancelled backup must not publish after shutdown")
     }
 
     func testProductShutdownReportsSaveFailureAfterSessionClose() async throws {
         let gate = FirstCloseBarrier(), sink = ViewStateSink()
         let expectedError = ArkTraceError(code: .queryFailed, stage: .querying, message: "final save refused")
-        let access = TraceViewStateAccess(load: { TraceViewStateStore.Restored() }, save: { _ in
-            await gate.close(); throw expectedError
-        })
-        let controller = TraceDocumentController(recentStore: try viewStateRecentStore(), maintenance: nil,
-            opener: { _, _ in TraceOpenedDocument(repository: Repository(identity: "a"), cacheHit: false,
-                cacheMetadata: nil, viewStateAccess: access, close: { await sink.close() }) })
-        let source = try viewStateSource(); defer { try? FileManager.default.removeItem(at: source) }
-        controller.open(source); try await waitForViewStateDocument(controller)
+        let access = TraceViewStateAccess(
+            load: { TraceViewStateStore.Restored() },
+            save: { _ in
+                await gate.close()
+                throw expectedError
+            })
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(), maintenance: nil,
+            opener: { _, _ in
+                TraceOpenedDocument(
+                    repository: Repository(identity: "a"), cacheHit: false,
+                    cacheMetadata: nil, viewStateAccess: access, close: { await sink.close() })
+            })
+        let source = try viewStateSource()
+        defer { try? FileManager.default.removeItem(at: source) }
+        controller.open(source)
+        try await waitForViewStateDocument(controller)
         controller.addFlag(atNs: 10, label: "pending")
         await gate.waitUntilReached()
         let stopping = Task { try await controller.closeForProductShutdown() }
         for _ in 0..<20 { await Task.yield() }
-        let (_, before) = await sink.snapshot(); XCTAssertEqual(before, 0)
+        let (_, before) = await sink.snapshot()
+        XCTAssertEqual(before, 0)
         XCTAssertNil(controller.addFlag(atNs: 20), "new edits must not race final flush")
         await gate.release()
-        do { try await stopping.value; XCTFail("save failure was hidden") }
-        catch {
+        do {
+            try await stopping.value
+            XCTFail("save failure was hidden")
+        } catch {
             let actual = try XCTUnwrap(error as? ArkTraceError)
             XCTAssertEqual(actual.code, expectedError.code)
             XCTAssertEqual(actual.message, expectedError.message)
         }
-        let (_, after) = await sink.snapshot(); XCTAssertEqual(after, 1)
+        let (_, after) = await sink.snapshot()
+        XCTAssertEqual(after, 1)
         XCTAssertEqual(controller.phase, .failed)
         XCTAssertEqual(controller.errorPresentation?.reason, "final save refused")
-        do { try await controller.closeForProductShutdown(); XCTFail("unsaved state was discarded") } catch {}
-        let (_, retried) = await sink.snapshot(); XCTAssertEqual(retried, 1)
+        do {
+            try await controller.closeForProductShutdown()
+            XCTFail("unsaved state was discarded")
+        } catch {}
+        let (_, retried) = await sink.snapshot()
+        XCTAssertEqual(retried, 1)
     }
 
     func testProductShutdownCleanupFailureRemainsRetryable() async throws {
         let closer = FailOnceCloser()
-        let controller = TraceDocumentController(recentStore: try viewStateRecentStore(), maintenance: nil,
-            opener: { _, _ in TraceOpenedDocument(repository: Repository(identity: "a"), cacheHit: false,
-                cacheMetadata: nil, close: { try await closer.close() }) })
-        let source = try viewStateSource(); defer { try? FileManager.default.removeItem(at: source) }
-        controller.open(source); try await waitForViewStateDocument(controller)
-        do { try await controller.closeForProductShutdown(); XCTFail("cleanup failure was hidden") }
-        catch { XCTAssertTrue((error as? ArkTraceError)?.isOwnershipCleanupFailure == true) }
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(), maintenance: nil,
+            opener: { _, _ in
+                TraceOpenedDocument(
+                    repository: Repository(identity: "a"), cacheHit: false,
+                    cacheMetadata: nil, close: { try await closer.close() })
+            })
+        let source = try viewStateSource()
+        defer { try? FileManager.default.removeItem(at: source) }
+        controller.open(source)
+        try await waitForViewStateDocument(controller)
+        do {
+            try await controller.closeForProductShutdown()
+            XCTFail("cleanup failure was hidden")
+        } catch { XCTAssertTrue((error as? ArkTraceError)?.isOwnershipCleanupFailure == true) }
         XCTAssertEqual(controller.phase, .failed)
         controller.open(source)
         try await controller.closeForProductShutdown()
-        let count = await closer.count(); XCTAssertEqual(count, 2)
+        let count = await closer.count()
+        XCTAssertEqual(count, 2)
         XCTAssertEqual(controller.phase, .idle)
     }
 
     func testProductShutdownJoinsAnOrdinaryCloseWithoutClosingItTwice() async throws {
         let gate = FirstCloseBarrier(), recorder = CloseRecorder()
-        let controller = TraceDocumentController(recentStore: try viewStateRecentStore(), maintenance: nil,
-            opener: { _, _ in TraceOpenedDocument(repository: Repository(identity: "a"), cacheHit: false,
-                cacheMetadata: nil, close: { await gate.close(); await recorder.append("closed") }) })
-        let source = try viewStateSource(); defer { try? FileManager.default.removeItem(at: source) }
-        controller.open(source); try await waitForViewStateDocument(controller)
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(), maintenance: nil,
+            opener: { _, _ in
+                TraceOpenedDocument(
+                    repository: Repository(identity: "a"), cacheHit: false,
+                    cacheMetadata: nil,
+                    close: {
+                        await gate.close()
+                        await recorder.append("closed")
+                    })
+            })
+        let source = try viewStateSource()
+        defer { try? FileManager.default.removeItem(at: source) }
+        controller.open(source)
+        try await waitForViewStateDocument(controller)
         let closing = Task { await controller.close() }
         await gate.waitUntilReached()
         var finished = false
-        let stopping = Task { try await controller.closeForProductShutdown(); finished = true }
+        let stopping = Task {
+            try await controller.closeForProductShutdown()
+            finished = true
+        }
         for _ in 0..<20 { await Task.yield() }
         XCTAssertFalse(finished)
-        await gate.release(); await closing.value; try await stopping.value
-        let closed = await recorder.values(); XCTAssertEqual(closed, ["closed"])
+        await gate.release()
+        await closing.value
+        try await stopping.value
+        let closed = await recorder.values()
+        XCTAssertEqual(closed, ["closed"])
     }
 
     func testProductShutdownJoinsExplicitCachePurge() async throws {
         let gate = FirstCloseBarrier()
         let empty = TraceCacheInventory(entryCount: 0, totalByteCount: 0, activeEntryCount: 0)
-        let report = TraceCacheMaintenanceReport(before: empty, after: empty, recoveredPrivateDirectoryCount: 0,
+        let report = TraceCacheMaintenanceReport(
+            before: empty, after: empty, recoveredPrivateDirectoryCount: 0,
             removedOrphanOwnerMarkerCount: 0, removedEntryCount: 0, skippedActiveEntryCount: 0)
-        let operations = TraceCacheMaintenanceOperations(inventory: { empty }, maintain: { report }, purgeUnused: {
-            await gate.close(); return report
-        })
-        let controller = TraceDocumentController(recentStore: try viewStateRecentStore(), maintenanceOperations: operations,
-            signposts: TraceAppSignposts(subsystem: "ArkTraceProductShutdownTests"), opener: { _, _ in throw CancellationError() })
+        let operations = TraceCacheMaintenanceOperations(
+            inventory: { empty }, maintain: { report },
+            purgeUnused: {
+                await gate.close()
+                return report
+            })
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(), maintenanceOperations: operations,
+            signposts: TraceAppSignposts(subsystem: "ArkTraceProductShutdownTests"),
+            opener: { _, _ in throw CancellationError() })
         let purging = Task { await controller.purgeUnusedCache() }
         await gate.waitUntilReached()
         var finished = false
-        let stopping = Task { try await controller.closeForProductShutdown(); finished = true }
+        let stopping = Task {
+            try await controller.closeForProductShutdown()
+            finished = true
+        }
         for _ in 0..<20 { await Task.yield() }
         XCTAssertFalse(finished)
-        await gate.release(); await purging.value; try await stopping.value
+        await gate.release()
+        await purging.value
+        try await stopping.value
         XCTAssertEqual(controller.cacheMaintenanceReport, report)
     }
 
     func testProductShutdownSurfacesAndRetriesRetiredOpenCleanupFailure() async throws {
         let gate = FirstOpenBarrier(), closer = FailOnceCloser(), recorder = CloseRecorder()
         let started = expectation(description: "retired opener started")
-        let controller = TraceDocumentController(recentStore: try viewStateRecentStore(), maintenance: nil, opener: { source, _ in
-            let retired = source.lastPathComponent == "retired.htrace"
-            if retired { started.fulfill(); await gate.wait() }
-            return TraceOpenedDocument(repository: Repository(identity: "a"), cacheHit: false, cacheMetadata: nil,
-                close: { if retired { try await closer.close() } else { await recorder.append("current") } })
-        })
-        let current = try viewStateSource(), retired = current.deletingLastPathComponent().appending(path: "retired.htrace")
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(), maintenance: nil,
+            opener: { source, _ in
+                let retired = source.lastPathComponent == "retired.htrace"
+                if retired {
+                    started.fulfill()
+                    await gate.wait()
+                }
+                return TraceOpenedDocument(
+                    repository: Repository(identity: "a"), cacheHit: false, cacheMetadata: nil,
+                    close: { if retired { try await closer.close() } else { await recorder.append("current") } })
+            })
+        let current = try viewStateSource(),
+            retired = current.deletingLastPathComponent().appending(path: "retired.htrace")
         try Data().write(to: retired)
-        defer { try? FileManager.default.removeItem(at: current); try? FileManager.default.removeItem(at: retired) }
-        controller.open(retired); await fulfillment(of: [started], timeout: 5)
-        controller.open(current); try await waitForViewStateDocument(controller)
+        defer {
+            try? FileManager.default.removeItem(at: current)
+            try? FileManager.default.removeItem(at: retired)
+        }
+        controller.open(retired)
+        await fulfillment(of: [started], timeout: 5)
+        controller.open(current)
+        try await waitForViewStateDocument(controller)
         let stopping = Task { try await controller.closeForProductShutdown() }
         for _ in 0..<20 { await Task.yield() }
         await gate.release()
-        do { try await stopping.value; XCTFail("retired cleanup failure was hidden") }
-        catch { XCTAssertTrue((error as? ArkTraceError)?.isOwnershipCleanupFailure == true) }
-        let attempts = await closer.count(); XCTAssertEqual(attempts, 2)
+        do {
+            try await stopping.value
+            XCTFail("retired cleanup failure was hidden")
+        } catch { XCTAssertTrue((error as? ArkTraceError)?.isOwnershipCleanupFailure == true) }
+        let attempts = await closer.count()
+        XCTAssertEqual(attempts, 2)
         try await controller.closeForProductShutdown()
-        let closed = await recorder.values(); XCTAssertEqual(closed, ["current"])
+        let closed = await recorder.values()
+        XCTAssertEqual(closed, ["current"])
     }
 
     func testNewOpenGenerationPreventsOldResultFromReplacingDocument() async throws {
@@ -813,7 +930,8 @@ final class TraceDocumentControllerTests: XCTestCase {
                 )
             }
         )
-        let source = FileManager.default.temporaryDirectory.appending(path: "arktrace-maint-\(UUID().uuidString).htrace")
+        let source = FileManager.default.temporaryDirectory.appending(
+            path: "arktrace-maint-\(UUID().uuidString).htrace")
         FileManager.default.createFile(atPath: source.path, contents: Data())
         defer { try? FileManager.default.removeItem(at: source) }
 
@@ -960,7 +1078,8 @@ final class TraceDocumentControllerTests: XCTestCase {
                 )
             }
         )
-        let source = FileManager.default.temporaryDirectory.appending(path: "arktrace-close-\(UUID().uuidString).htrace")
+        let source = FileManager.default.temporaryDirectory.appending(
+            path: "arktrace-close-\(UUID().uuidString).htrace")
         FileManager.default.createFile(atPath: source.path, contents: Data())
         defer { try? FileManager.default.removeItem(at: source) }
         controller.open(source)
@@ -993,9 +1112,10 @@ final class TraceDocumentControllerTests: XCTestCase {
             stage: .cacheLookup,
             message: "Cache maintenance could not complete safely",
             retryable: true,
-            details: Dictionary(uniqueKeysWithValues: (0..<20).map {
-                (String(format: "detail%02d", $0), value)
-            })
+            details: Dictionary(
+                uniqueKeysWithValues: (0..<20).map {
+                    (String(format: "detail%02d", $0), value)
+                })
         )
         let presentation = TraceAppErrorPresentation(error: error)
         XCTAssertEqual(presentation.recoveryAction, .openCacheSettings)
@@ -1238,7 +1358,8 @@ final class TraceDocumentControllerTests: XCTestCase {
                 )
             }
         )
-        let source = FileManager.default.temporaryDirectory.appending(path: "arktrace-reveal-\(UUID().uuidString).htrace")
+        let source = FileManager.default.temporaryDirectory.appending(
+            path: "arktrace-reveal-\(UUID().uuidString).htrace")
         FileManager.default.createFile(atPath: source.path, contents: Data())
         defer { try? FileManager.default.removeItem(at: source) }
         controller.open(source)
@@ -1395,9 +1516,10 @@ final class TraceDocumentControllerTests: XCTestCase {
         controller.open(source)
         while controller.phase != .ready { await Task.yield() }
 
-        let track = try XCTUnwrap(controller.trackGroups.flatMap(\.tracks).first {
-            $0.source == .namedSlice(threadKey)
-        })
+        let track = try XCTUnwrap(
+            controller.trackGroups.flatMap(\.tracks).first {
+                $0.source == .namedSlice(threadKey)
+            })
         controller.selectDensityBand(
             TimelineDensityHit(
                 trackID: track.id,
@@ -1420,9 +1542,10 @@ final class TraceDocumentControllerTests: XCTestCase {
         controller.search("needle 2")
         while controller.isSearching { await Task.yield() }
         let focusBefore = controller.timelineFocusRequestID
-        let targetIndex = try XCTUnwrap(controller.searchResults.items.firstIndex {
-            $0.eventKey == slices[1].key
-        })
+        let targetIndex = try XCTUnwrap(
+            controller.searchResults.items.firstIndex {
+                $0.eventKey == slices[1].key
+            })
         for _ in 0...targetIndex {
             XCTAssertTrue(controller.stepSearchResult(by: 1))
         }
@@ -1438,7 +1561,8 @@ final class TraceDocumentControllerTests: XCTestCase {
 
         let (sliceDeadlines, argumentDeadlines) = await repository.argumentLookupDeadlines()
         XCTAssertEqual(sliceDeadlines.count, 2)
-        XCTAssertEqual(sliceDeadlines, argumentDeadlines,
+        XCTAssertEqual(
+            sliceDeadlines, argumentDeadlines,
             "Selected event identity and arguments must share one absolute deadline")
 
         controller.open(source)
@@ -1453,21 +1577,27 @@ final class TraceDocumentControllerTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let key = EventKey(table: .callstack, rowID: 1)
-        let slice = TraceSlice(key: key,
+        let slice = TraceSlice(
+            key: key,
             range: try TraceTimeRange(startNs: 200, endNs: 260),
             threadKey: ThreadKey(itid: 1), processKey: ProcessKey(ipid: 1),
             name: "late", category: nil, depth: 0, parentEventKey: nil,
             isAsync: false, isOpenEnded: false, argSetID: 1)
-        let repository = Repository(identity: "a",
-            capabilities: TraceCapabilities(cpuScheduling: false, threadStates: false,
+        let repository = Repository(
+            identity: "a",
+            capabilities: TraceCapabilities(
+                cpuScheduling: false, threadStates: false,
                 namedSlices: true, cpuCounters: false, processCounters: false),
             slices: [slice], threads: [Self.makeThread(itid: 1, ipid: 1, name: "worker")],
             arguments: [1: [TraceEventArgument(key: "late", value: "stale", typeName: nil)]],
             argumentDelay: .milliseconds(5_100))
         let controller = TraceDocumentController(
             recentStore: TraceRecentDocumentStore(defaults: defaults), maintenance: nil,
-            opener: { _, _ in TraceOpenedDocument(repository: repository,
-                cacheHit: false, cacheMetadata: nil, close: {}) })
+            opener: { _, _ in
+                TraceOpenedDocument(
+                    repository: repository,
+                    cacheHit: false, cacheMetadata: nil, close: {})
+            })
         let source = FileManager.default.temporaryDirectory
             .appending(path: "arktrace-late-arguments-\(UUID().uuidString).htrace")
         FileManager.default.createFile(atPath: source.path, contents: Data())
@@ -1475,10 +1605,12 @@ final class TraceDocumentControllerTests: XCTestCase {
         controller.open(source)
         let readyBound = ContinuousClock.now.advanced(by: .seconds(10))
         while controller.phase != .ready, controller.phase != .failed,
-              ContinuousClock.now < readyBound { await Task.yield() }
+            ContinuousClock.now < readyBound
+        { await Task.yield() }
         XCTAssertEqual(controller.phase, .ready)
         guard controller.phase == .ready else {
-            try await controller.closeForProductShutdown(); return
+            try await controller.closeForProductShutdown()
+            return
         }
         controller.selectEvent(key)
         XCTAssertEqual(controller.selectedEvent?.key, key)
@@ -1499,18 +1631,24 @@ final class TraceDocumentControllerTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let range = try TraceTimeRange.query(startNs: 0, endNs: .max)
-        let slice = TraceSlice(key: EventKey(table: .callstack, rowID: 1), range: range,
+        let slice = TraceSlice(
+            key: EventKey(table: .callstack, rowID: 1), range: range,
             threadKey: ThreadKey(itid: 1), processKey: ProcessKey(ipid: 1),
             name: "huge", category: nil, depth: 0, parentEventKey: nil,
             isAsync: false, isOpenEnded: false, argSetID: nil)
-        let repository = Repository(identity: "a", durationNs: .max,
-            capabilities: TraceCapabilities(cpuScheduling: false, threadStates: false,
+        let repository = Repository(
+            identity: "a", durationNs: .max,
+            capabilities: TraceCapabilities(
+                cpuScheduling: false, threadStates: false,
                 namedSlices: true, cpuCounters: false, processCounters: false),
             slices: [slice], threads: [Self.makeThread(itid: 1, ipid: 1, name: "worker")])
         let controller = TraceDocumentController(
             recentStore: TraceRecentDocumentStore(defaults: defaults), maintenance: nil,
-            opener: { _, _ in TraceOpenedDocument(repository: repository,
-                cacheHit: false, cacheMetadata: nil, close: {}) })
+            opener: { _, _ in
+                TraceOpenedDocument(
+                    repository: repository,
+                    cacheHit: false, cacheMetadata: nil, close: {})
+            })
         let source = FileManager.default.temporaryDirectory
             .appending(path: "arktrace-maximum-reveal-\(UUID().uuidString).htrace")
         FileManager.default.createFile(atPath: source.path, contents: Data())
@@ -1518,16 +1656,19 @@ final class TraceDocumentControllerTests: XCTestCase {
         controller.open(source)
         let bound = ContinuousClock.now.advanced(by: .seconds(10))
         while controller.phase != .ready, controller.phase != .failed,
-              ContinuousClock.now < bound { await Task.yield() }
+            ContinuousClock.now < bound
+        { await Task.yield() }
         XCTAssertEqual(controller.phase, .ready)
         guard controller.phase == .ready else {
-            try await controller.closeForProductShutdown(); return
+            try await controller.closeForProductShutdown()
+            return
         }
         controller.search("huge")
         while controller.isSearching, ContinuousClock.now < bound { await Task.yield() }
-        let targetIndex = try XCTUnwrap(controller.searchResults.items.firstIndex {
-            $0.eventKey == slice.key && $0.range == range
-        })
+        let targetIndex = try XCTUnwrap(
+            controller.searchResults.items.firstIndex {
+                $0.eventKey == slice.key && $0.range == range
+            })
         for _ in 0...targetIndex { XCTAssertTrue(controller.stepSearchResult(by: 1)) }
         XCTAssertTrue(controller.activateSearchResult())
         XCTAssertEqual(controller.snapshot?.viewport.range, range)
@@ -2283,7 +2424,8 @@ final class TraceDocumentControllerTests: XCTestCase {
         return TraceRecentDocumentStore(defaults: defaults)
     }
     private func viewStateSource() throws -> URL {
-        let source = FileManager.default.temporaryDirectory.appending(path: "arktrace-view-state-\(UUID().uuidString).htrace")
+        let source = FileManager.default.temporaryDirectory.appending(
+            path: "arktrace-view-state-\(UUID().uuidString).htrace")
         try Data().write(to: source)
         return source
     }
@@ -2291,7 +2433,8 @@ final class TraceDocumentControllerTests: XCTestCase {
         let deadline = ContinuousClock.now.advanced(by: .seconds(10))
         while controller.phase != .ready {
             guard controller.phase != .failed, ContinuousClock.now < deadline else {
-                throw ArkTraceError(code: .internalError, stage: .openingDatabase, message: "controller did not become ready")
+                throw ArkTraceError(
+                    code: .internalError, stage: .openingDatabase, message: "controller did not become ready")
             }
             await Task.yield()
         }
@@ -2301,13 +2444,17 @@ final class TraceDocumentControllerTests: XCTestCase {
         let readError = ArkTraceError(code: .queryFailed, stage: .querying, message: "restore refused")
         let saveError = ArkTraceError(code: .queryFailed, stage: .querying, message: "save refused")
         let access = TraceViewStateAccess(load: { throw readError }, save: { _ in throw saveError })
-        let controller = TraceDocumentController(recentStore: try viewStateRecentStore(), maintenance: nil, opener: { _, _ in
-            TraceOpenedDocument(repository: Repository(identity: "a"), cacheHit: false, cacheMetadata: nil,
-                viewStateAccess: access, close: { await sink.close() })
-        })
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(), maintenance: nil,
+            opener: { _, _ in
+                TraceOpenedDocument(
+                    repository: Repository(identity: "a"), cacheHit: false, cacheMetadata: nil,
+                    viewStateAccess: access, close: { await sink.close() })
+            })
         let source = try viewStateSource()
         defer { try? FileManager.default.removeItem(at: source) }
-        controller.open(source); try await waitForViewStateDocument(controller)
+        controller.open(source)
+        try await waitForViewStateDocument(controller)
         XCTAssertEqual(controller.errorPresentation?.reason, "restore refused")
         XCTAssertTrue(controller.annotations.isEmpty)
         XCTAssertNotNil(controller.addFlag(atNs: 10, label: "unsaved"))
@@ -2326,21 +2473,33 @@ final class TraceDocumentControllerTests: XCTestCase {
     }
     func testViewStateRestoreKeepsExtremaAndUnmatchedDuplicatesAcrossAnnotationEdits() async throws {
         let sink = ViewStateSink()
-        let unknown = TimelineTrackID(rawValue: "missing"), first = TimelineTrackID(rawValue: "thread-state:1"), second = TimelineTrackID(rawValue: "thread-state:2")
-        let original = TraceViewStateStore.Restored(annotations: TimelineAnnotations(
-            flags: [TimelineFlag(id: .max, timestampNs: .max, label: "end", colorIndex: .min),
-                    TimelineFlag(id: 1, timestampNs: .min, label: "start", colorIndex: .max)]),
+        let unknown = TimelineTrackID(rawValue: "missing"), first = TimelineTrackID(rawValue: "thread-state:1"),
+            second = TimelineTrackID(rawValue: "thread-state:2")
+        let original = TraceViewStateStore.Restored(
+            annotations: TimelineAnnotations(
+                flags: [
+                    TimelineFlag(id: .max, timestampNs: .max, label: "end", colorIndex: .min),
+                    TimelineFlag(id: 1, timestampNs: .min, label: "start", colorIndex: .max),
+                ]),
             favoriteTrackIDs: [unknown, first, unknown, second, first])
         let access = TraceViewStateAccess(load: { original }, save: { await sink.save($0) })
         let threads = [Self.makeThread(itid: 1, ipid: 1, name: "one"), Self.makeThread(itid: 2, ipid: 2, name: "two")]
-        let controller = TraceDocumentController(recentStore: try viewStateRecentStore(), maintenance: nil, opener: { _, _ in
-            TraceOpenedDocument(repository: Repository(identity: "a", capabilities: TraceCapabilities(cpuScheduling: false, threadStates: true, namedSlices: false, cpuCounters: false, processCounters: false),
-                threads: threads), cacheHit: false, cacheMetadata: nil,
-                viewStateAccess: access, close: { await sink.close() })
-        })
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(), maintenance: nil,
+            opener: { _, _ in
+                TraceOpenedDocument(
+                    repository: Repository(
+                        identity: "a",
+                        capabilities: TraceCapabilities(
+                            cpuScheduling: false, threadStates: true, namedSlices: false, cpuCounters: false,
+                            processCounters: false),
+                        threads: threads), cacheHit: false, cacheMetadata: nil,
+                    viewStateAccess: access, close: { await sink.close() })
+            })
         let source = try viewStateSource()
         defer { try? FileManager.default.removeItem(at: source) }
-        controller.open(source); try await waitForViewStateDocument(controller)
+        controller.open(source)
+        try await waitForViewStateDocument(controller)
         XCTAssertEqual(controller.annotations, original.annotations)
         XCTAssertEqual(controller.favoriteTrackIDs, original.favoriteTrackIDs)
         XCTAssertEqual(controller.favoriteTracks().map(\.id), [first, second])
@@ -2352,17 +2511,26 @@ final class TraceDocumentControllerTests: XCTestCase {
         XCTAssertEqual(Array(saved.last!.annotations.flags.prefix(2)), original.annotations.flags)
     }
     func testFavoriteReorderingUsesVisibleIndicesAndPreservesUnknownRecordOrder() async throws {
-        let unknown = TimelineTrackID(rawValue: "missing"), a = TimelineTrackID(rawValue: "thread-state:1"), b = TimelineTrackID(rawValue: "thread-state:2")
+        let unknown = TimelineTrackID(rawValue: "missing"), a = TimelineTrackID(rawValue: "thread-state:1"),
+            b = TimelineTrackID(rawValue: "thread-state:2")
         let original = TraceViewStateStore.Restored(favoriteTrackIDs: [unknown, a, unknown, b, a])
         let threads = [Self.makeThread(itid: 1, ipid: 1, name: "one"), Self.makeThread(itid: 2, ipid: 2, name: "two")]
-        let controller = TraceDocumentController(recentStore: try viewStateRecentStore(), maintenance: nil, opener: { _, _ in
-            TraceOpenedDocument(repository: Repository(identity: "a", capabilities: TraceCapabilities(cpuScheduling: false, threadStates: true, namedSlices: false, cpuCounters: false, processCounters: false),
-                threads: threads), cacheHit: false, cacheMetadata: nil,
-                viewStateAccess: TraceViewStateAccess(load: { original }, save: { _ in }), close: {})
-        })
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(), maintenance: nil,
+            opener: { _, _ in
+                TraceOpenedDocument(
+                    repository: Repository(
+                        identity: "a",
+                        capabilities: TraceCapabilities(
+                            cpuScheduling: false, threadStates: true, namedSlices: false, cpuCounters: false,
+                            processCounters: false),
+                        threads: threads), cacheHit: false, cacheMetadata: nil,
+                    viewStateAccess: TraceViewStateAccess(load: { original }, save: { _ in }), close: {})
+            })
         let source = try viewStateSource()
         defer { try? FileManager.default.removeItem(at: source) }
-        controller.open(source); try await waitForViewStateDocument(controller)
+        controller.open(source)
+        try await waitForViewStateDocument(controller)
         controller.moveFavorite(from: 1, to: 0)
         XCTAssertEqual(controller.favoriteTracks().map(\.id), [b, a])
         XCTAssertEqual(controller.favoriteTrackIDs, [unknown, b, a, unknown, a])
@@ -2373,20 +2541,27 @@ final class TraceDocumentControllerTests: XCTestCase {
     }
     func testOldGenerationSaveFailureDoesNotOverwriteReplacementBanner() async throws {
         let gate = FirstCloseBarrier()
-        let access = TraceViewStateAccess(load: { TraceViewStateStore.Restored() }, save: { _ in
-            await gate.close()
-            throw ArkTraceError(code: .queryFailed, stage: .querying, message: "old save refused")
-        })
-        let controller = TraceDocumentController(recentStore: try viewStateRecentStore(), maintenance: nil, opener: { source, _ in
-            TraceOpenedDocument(repository: Repository(identity: "a"), cacheHit: false, cacheMetadata: nil,
-                viewStateAccess: source.lastPathComponent.contains("first") ? access : nil, close: {})
-        })
+        let access = TraceViewStateAccess(
+            load: { TraceViewStateStore.Restored() },
+            save: { _ in
+                await gate.close()
+                throw ArkTraceError(code: .queryFailed, stage: .querying, message: "old save refused")
+            })
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(), maintenance: nil,
+            opener: { source, _ in
+                TraceOpenedDocument(
+                    repository: Repository(identity: "a"), cacheHit: false, cacheMetadata: nil,
+                    viewStateAccess: source.lastPathComponent.contains("first") ? access : nil, close: {})
+            })
         let folder = FileManager.default.temporaryDirectory.appending(path: "arktrace-generation-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: folder) }
         let first = folder.appending(path: "first.htrace"), second = folder.appending(path: "second.htrace")
-        try Data().write(to: first); try Data().write(to: second)
-        controller.open(first); try await waitForViewStateDocument(controller)
+        try Data().write(to: first)
+        try Data().write(to: second)
+        controller.open(first)
+        try await waitForViewStateDocument(controller)
         controller.addFlag(atNs: 10)
         await gate.waitUntilReached()
         let priorGeneration = controller.annotationSessionID
@@ -2394,7 +2569,8 @@ final class TraceDocumentControllerTests: XCTestCase {
         while controller.annotationSessionID == priorGeneration { await Task.yield() }
         controller.open(second)
         controller.cancel()
-        await gate.release(); await closing.value
+        await gate.release()
+        await closing.value
         await Task.yield()
         XCTAssertNil(controller.errorPresentation)
         XCTAssertEqual(controller.phase, .loading(.cancelled))
@@ -2406,59 +2582,82 @@ final class TraceDocumentControllerTests: XCTestCase {
         func save(_ value: TraceViewStateStore.Restored) { state = value }
         func backup() -> TraceViewStateBackupPresentation {
             snapshots.append(state)
-            return TraceViewStateBackupPresentation(status: .backedUp,
-                receipt: .init(backupIdentifier: String(repeating: "a", count: 64), documentSHA256: String(repeating: "b", count: 64),
-                    documentByteCount: 100, flagCount: state.annotations.flags.count, persistentMarkCount: 0, favoriteTrackCount: nil))
+            return TraceViewStateBackupPresentation(
+                status: .backedUp,
+                receipt: .init(
+                    backupIdentifier: String(repeating: "a", count: 64),
+                    documentSHA256: String(repeating: "b", count: 64),
+                    documentByteCount: 100, flagCount: state.annotations.flags.count, persistentMarkCount: 0,
+                    favoriteTrackCount: nil))
         }
         func captured() -> [TraceViewStateStore.Restored] { snapshots }
     }
     func testBackupFlushesLatestOwnedEditAndBlocksMutationUntilSnapshotCompletes() async throws {
         let sink = BackupSink(), gate = FirstCloseBarrier()
-        let access = TraceViewStateAccess(load: { TraceViewStateStore.Restored() }, save: { value in
-            await gate.close(); await sink.save(value)
-        }, backup: { await sink.backup() })
-        let controller = TraceDocumentController(recentStore: try viewStateRecentStore(), maintenance: nil, opener: { _, _ in
-            TraceOpenedDocument(repository: Repository(identity: "a"), cacheHit: false, cacheMetadata: nil,
-                viewStateAccess: access, close: {})
-        })
-        let source = try viewStateSource(); defer { try? FileManager.default.removeItem(at: source) }
-        controller.open(source); try await waitForViewStateDocument(controller)
+        let access = TraceViewStateAccess(
+            load: { TraceViewStateStore.Restored() },
+            save: { value in
+                await gate.close()
+                await sink.save(value)
+            }, backup: { await sink.backup() })
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(), maintenance: nil,
+            opener: { _, _ in
+                TraceOpenedDocument(
+                    repository: Repository(identity: "a"), cacheHit: false, cacheMetadata: nil,
+                    viewStateAccess: access, close: {})
+            })
+        let source = try viewStateSource()
+        defer { try? FileManager.default.removeItem(at: source) }
+        controller.open(source)
+        try await waitForViewStateDocument(controller)
         let session = controller.annotationSessionID
         XCTAssertTrue(controller.canBackupViewState)
         controller.addFlag(atNs: 10, label: "latest owned edit")
         await gate.waitUntilReached()
-        controller.backupViewState(sessionID: session &- 1); XCTAssertFalse(controller.isBackingUpViewState)
+        controller.backupViewState(sessionID: session &- 1)
+        XCTAssertFalse(controller.isBackingUpViewState)
         controller.backupViewState(sessionID: session)
         XCTAssertTrue(controller.isBackingUpViewState)
         XCTAssertNil(controller.addFlag(atNs: 20))
         controller.toggleFavorite(TimelineTrackID(rawValue: "cpu:1"))
         XCTAssertTrue(controller.favoriteTrackIDs.isEmpty)
         controller.backupViewState(sessionID: session)
-        let before = await sink.captured(); XCTAssertTrue(before.isEmpty)
+        let before = await sink.captured()
+        XCTAssertTrue(before.isEmpty)
         await gate.release()
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while controller.isBackingUpViewState {
             guard ContinuousClock.now < deadline else { return XCTFail("backup did not finish") }
             await Task.yield()
         }
-        let captured = await sink.captured(); XCTAssertEqual(captured.count, 1)
+        let captured = await sink.captured()
+        XCTAssertEqual(captured.count, 1)
         XCTAssertEqual(captured.first?.annotations.flags.first?.label, "latest owned edit")
         XCTAssertEqual(controller.viewStateBackup?.status, .backedUp)
         XCTAssertNil(controller.viewStateBackup?.receipt?.favoriteTrackCount)
         await controller.close()
-        XCTAssertFalse(controller.canBackupViewState); XCTAssertNil(controller.viewStateBackup)
+        XCTAssertFalse(controller.canBackupViewState)
+        XCTAssertNil(controller.viewStateBackup)
     }
     func testFailedSaveCannotProduceBackupOrFalseSuccess() async throws {
         let sink = BackupSink()
-        let access = TraceViewStateAccess(load: { TraceViewStateStore.Restored() }, save: { _ in
-            throw ArkTraceError(code: .queryFailed, stage: .querying, message: "save refused")
-        }, backup: { await sink.backup() })
-        let controller = TraceDocumentController(recentStore: try viewStateRecentStore(), maintenance: nil, opener: { _, _ in
-            TraceOpenedDocument(repository: Repository(identity: "a"), cacheHit: false, cacheMetadata: nil,
-                viewStateAccess: access, close: {})
-        })
-        let source = try viewStateSource(); defer { try? FileManager.default.removeItem(at: source) }
-        controller.open(source); try await waitForViewStateDocument(controller)
+        let access = TraceViewStateAccess(
+            load: { TraceViewStateStore.Restored() },
+            save: { _ in
+                throw ArkTraceError(code: .queryFailed, stage: .querying, message: "save refused")
+            }, backup: { await sink.backup() })
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(), maintenance: nil,
+            opener: { _, _ in
+                TraceOpenedDocument(
+                    repository: Repository(identity: "a"), cacheHit: false, cacheMetadata: nil,
+                    viewStateAccess: access, close: {})
+            })
+        let source = try viewStateSource()
+        defer { try? FileManager.default.removeItem(at: source) }
+        controller.open(source)
+        try await waitForViewStateDocument(controller)
         controller.addFlag(atNs: 10)
         controller.backupViewState(sessionID: controller.annotationSessionID)
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
@@ -2466,56 +2665,83 @@ final class TraceDocumentControllerTests: XCTestCase {
             guard ContinuousClock.now < deadline else { return XCTFail("backup did not finish") }
             await Task.yield()
         }
-        let captured = await sink.captured(); XCTAssertTrue(captured.isEmpty)
-        XCTAssertNil(controller.viewStateBackup); XCTAssertEqual(controller.viewStateBackupError?.reason, "save refused")
+        let captured = await sink.captured()
+        XCTAssertTrue(captured.isEmpty)
+        XCTAssertNil(controller.viewStateBackup)
+        XCTAssertEqual(controller.viewStateBackupError?.reason, "save refused")
         XCTAssertEqual(controller.phase, .ready)
         await controller.close()
     }
     func testReplacementDiscardsLateBackupEvenWhenProviderIgnoresCancellation() async throws {
         let sink = BackupSink(), gate = FirstCloseBarrier()
-        let access = TraceViewStateAccess(load: { TraceViewStateStore.Restored() }, save: { _ in }, backup: {
-            await gate.close(); return await sink.backup()
-        })
+        let access = TraceViewStateAccess(
+            load: { TraceViewStateStore.Restored() }, save: { _ in },
+            backup: {
+                await gate.close()
+                return await sink.backup()
+            })
         let first = try viewStateSource(), second = try viewStateSource()
-        defer { try? FileManager.default.removeItem(at: first); try? FileManager.default.removeItem(at: second) }
-        let controller = TraceDocumentController(recentStore: try viewStateRecentStore(), maintenance: nil, opener: { source, _ in
-            TraceOpenedDocument(repository: Repository(identity: "a"), cacheHit: false, cacheMetadata: nil,
-                viewStateAccess: source == first ? access : nil, close: {})
-        })
-        controller.open(first); try await waitForViewStateDocument(controller)
+        defer {
+            try? FileManager.default.removeItem(at: first)
+            try? FileManager.default.removeItem(at: second)
+        }
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(), maintenance: nil,
+            opener: { source, _ in
+                TraceOpenedDocument(
+                    repository: Repository(identity: "a"), cacheHit: false, cacheMetadata: nil,
+                    viewStateAccess: source == first ? access : nil, close: {})
+            })
+        controller.open(first)
+        try await waitForViewStateDocument(controller)
         controller.backupViewState(sessionID: controller.annotationSessionID)
         await gate.waitUntilReached()
-        controller.open(second); try await waitForViewStateDocument(controller)
+        controller.open(second)
+        try await waitForViewStateDocument(controller)
         await gate.release()
         for _ in 0..<100 { await Task.yield() }
-        XCTAssertFalse(controller.canBackupViewState); XCTAssertFalse(controller.isBackingUpViewState)
-        XCTAssertNil(controller.viewStateBackup); XCTAssertNil(controller.viewStateBackupError)
-        XCTAssertNil(controller.errorPresentation); XCTAssertEqual(controller.sourceURL, second)
+        XCTAssertFalse(controller.canBackupViewState)
+        XCTAssertFalse(controller.isBackingUpViewState)
+        XCTAssertNil(controller.viewStateBackup)
+        XCTAssertNil(controller.viewStateBackupError)
+        XCTAssertNil(controller.errorPresentation)
+        XCTAssertEqual(controller.sourceURL, second)
         await controller.close()
     }
     func testCancellingBackupDuringFlushKeepsSaveAndDoesNotSubmitExport() async throws {
         let sink = BackupSink(), gate = FirstCloseBarrier()
-        let access = TraceViewStateAccess(load: { TraceViewStateStore.Restored() }, save: { value in
-            await gate.close(); await sink.save(value)
-        }, backup: { await sink.backup() })
-        let controller = TraceDocumentController(recentStore: try viewStateRecentStore(), maintenance: nil, opener: { _, _ in
-            TraceOpenedDocument(repository: Repository(identity: "a"), cacheHit: false, cacheMetadata: nil,
-                viewStateAccess: access, close: {})
-        })
-        let source = try viewStateSource(); defer { try? FileManager.default.removeItem(at: source) }
-        controller.open(source); try await waitForViewStateDocument(controller)
+        let access = TraceViewStateAccess(
+            load: { TraceViewStateStore.Restored() },
+            save: { value in
+                await gate.close()
+                await sink.save(value)
+            }, backup: { await sink.backup() })
+        let controller = TraceDocumentController(
+            recentStore: try viewStateRecentStore(), maintenance: nil,
+            opener: { _, _ in
+                TraceOpenedDocument(
+                    repository: Repository(identity: "a"), cacheHit: false, cacheMetadata: nil,
+                    viewStateAccess: access, close: {})
+            })
+        let source = try viewStateSource()
+        defer { try? FileManager.default.removeItem(at: source) }
+        controller.open(source)
+        try await waitForViewStateDocument(controller)
         controller.addFlag(atNs: 10)
         await gate.waitUntilReached()
         let session = controller.annotationSessionID
-        controller.backupViewState(sessionID: session); controller.cancelViewStateBackup(sessionID: session)
+        controller.backupViewState(sessionID: session)
+        controller.cancelViewStateBackup(sessionID: session)
         await gate.release()
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while controller.isBackingUpViewState {
             guard ContinuousClock.now < deadline else { return XCTFail("backup did not cancel") }
             await Task.yield()
         }
-        let captured = await sink.captured(); XCTAssertTrue(captured.isEmpty)
-        XCTAssertNil(controller.viewStateBackup); XCTAssertNil(controller.viewStateBackupError)
+        let captured = await sink.captured()
+        XCTAssertTrue(captured.isEmpty)
+        XCTAssertNil(controller.viewStateBackup)
+        XCTAssertNil(controller.viewStateBackupError)
         XCTAssertEqual(controller.annotations.flags.count, 1)
         await controller.close()
     }

@@ -109,7 +109,8 @@ final class AppDistributionTests: XCTestCase {
     }
 
     func testProductionResolverUsesOnlyBundleLocation() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "arktrace-app-bundle-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let root = FileManager.default.temporaryDirectory.appending(
+            path: "arktrace-app-bundle-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         // Asserted against the resolver's candidate list rather than by pointing
@@ -119,8 +120,10 @@ final class AppDistributionTests: XCTestCase {
         let candidates = resolver.candidateExecutableURLs().map(\.standardizedFileURL.path)
         XCTAssertEqual(
             candidates,
-            [root.appending(path: "Contents/Helpers/trace_streamer")
-                .standardizedFileURL.path]
+            [
+                root.appending(path: "Contents/Helpers/trace_streamer")
+                    .standardizedFileURL.path
+            ]
         )
         XCTAssertFalse(candidates.contains { $0.hasPrefix("/tmp/fake-parser") })
 
@@ -148,15 +151,17 @@ final class AppDistributionTests: XCTestCase {
             contentsOf: root.appending(path: "apple/Config/ArkTraceProduct.xcconfig"),
             encoding: .utf8
         )
-        let values = Dictionary(uniqueKeysWithValues: configuration
-            .split(separator: "\n")
-            .compactMap { line -> (String, String)? in
-                let fields = line.split(separator: "=", maxSplits: 1).map {
-                    $0.trimmingCharacters(in: .whitespaces)
-                }
-                guard fields.count == 2, fields[0].hasPrefix("ARKTRACE_") else { return nil }
-                return (fields[0], fields[1])
-            })
+        let values = Dictionary(
+            uniqueKeysWithValues:
+                configuration
+                .split(separator: "\n")
+                .compactMap { line -> (String, String)? in
+                    let fields = line.split(separator: "=", maxSplits: 1).map {
+                        $0.trimmingCharacters(in: .whitespaces)
+                    }
+                    guard fields.count == 2, fields[0].hasPrefix("ARKTRACE_") else { return nil }
+                    return (fields[0], fields[1])
+                })
         XCTAssertEqual(values["ARKTRACE_PRODUCT_VERSION"], ArkTraceProduct.version)
         XCTAssertEqual(values["ARKTRACE_PRODUCT_BUILD"], ArkTraceProduct.build)
         XCTAssertEqual(
@@ -196,11 +201,12 @@ final class AppDistributionTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let catalog = try JSONSerialization.jsonObject(
-            with: try Data(
-                contentsOf: root.appending(path: "apple/Apps/ArkTraceApp/Localizable.xcstrings")
-            )
-        ) as? [String: Any]
+        let catalog =
+            try JSONSerialization.jsonObject(
+                with: try Data(
+                    contentsOf: root.appending(path: "apple/Apps/ArkTraceApp/Localizable.xcstrings")
+                )
+            ) as? [String: Any]
         let strings = try XCTUnwrap(catalog?["strings"] as? [String: Any])
 
         // The App renders the banner title through
@@ -272,22 +278,24 @@ final class AppDistributionTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let catalog = try JSONSerialization.jsonObject(
-            with: try Data(
-                contentsOf: root.appending(path: "apple/Apps/ArkTraceApp/Localizable.xcstrings")
-            )
-        ) as? [String: Any]
+        let catalog =
+            try JSONSerialization.jsonObject(
+                with: try Data(
+                    contentsOf: root.appending(path: "apple/Apps/ArkTraceApp/Localizable.xcstrings")
+                )
+            ) as? [String: Any]
         let strings = try XCTUnwrap(catalog?["strings"] as? [String: Any])
 
         // One representative value per case, including the counted ones.
-        let messages: [TraceAccessibilityMessage] = [
-            .openingTrace, .openingCancelled, .traceClosed, .traceCloseFailed,
-            .traceOpenFailed, .operationFailed, .rangeAnalysisComplete,
-            .traceLoadedWithoutTimedEvents,
-            .traceLoadedWithVisibleTracks(3),
-            .searchFoundResults(2),
-            .searchFoundAtLeastResults(2),
-        ] + TraceAppErrorTitle.allCases.map { .error($0) }
+        let messages: [TraceAccessibilityMessage] =
+            [
+                .openingTrace, .openingCancelled, .traceClosed, .traceCloseFailed,
+                .traceOpenFailed, .operationFailed, .rangeAnalysisComplete,
+                .traceLoadedWithoutTimedEvents,
+                .traceLoadedWithVisibleTracks(3),
+                .searchFoundResults(2),
+                .searchFoundAtLeastResults(2),
+            ] + TraceAppErrorTitle.allCases.map { .error($0) }
 
         for message in messages {
             let entry = try XCTUnwrap(
@@ -341,9 +349,11 @@ final class AppDistributionTests: XCTestCase {
             .deletingLastPathComponent()
         let source = root.appending(path: "third_party/trace-streamer/macx")
         for missingName in ["trace_streamer", "manifest.json"] {
-            let bundle = FileManager.default.temporaryDirectory.appending(path: "ArkTrace-missing-\(UUID().uuidString).app", directoryHint: .isDirectory)
+            let bundle = FileManager.default.temporaryDirectory.appending(
+                path: "ArkTrace-missing-\(UUID().uuidString).app", directoryHint: .isDirectory)
             defer { try? FileManager.default.removeItem(at: bundle) }
-            let retainedName = missingName == "trace_streamer"
+            let retainedName =
+                missingName == "trace_streamer"
                 ? "manifest.json" : "trace_streamer"
             let retained = Self.bundleFile(named: retainedName, in: bundle)
             try FileManager.default.createDirectory(
@@ -375,7 +385,8 @@ final class AppDistributionTests: XCTestCase {
 
         for targetName in ["trace_streamer", "manifest.json"] {
             for shape in [InvalidShape.directory, .symlink, .inaccessible] {
-                let bundle = FileManager.default.temporaryDirectory.appending(path: "ArkTrace-invalid-\(UUID().uuidString).app", directoryHint: .isDirectory)
+                let bundle = FileManager.default.temporaryDirectory.appending(
+                    path: "ArkTrace-invalid-\(UUID().uuidString).app", directoryHint: .isDirectory)
                 defer { try? FileManager.default.removeItem(at: bundle) }
                 for name in ["trace_streamer", "manifest.json"] where name != targetName {
                     let retained = Self.bundleFile(named: name, in: bundle)
@@ -493,7 +504,8 @@ final class AppDistributionTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let sourceDirectory = root.appending(path: "third_party/trace-streamer/macx")
-        let bundle = FileManager.default.temporaryDirectory.appending(path: "ArkTrace-\(UUID().uuidString).app", directoryHint: .isDirectory)
+        let bundle = FileManager.default.temporaryDirectory.appending(
+            path: "ArkTrace-\(UUID().uuidString).app", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: bundle) }
         let executableURL = Self.bundleFile(named: "trace_streamer", in: bundle)
         let manifestURL = Self.bundleFile(named: "manifest.json", in: bundle)
@@ -540,7 +552,8 @@ final class AppDistributionTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let sourceDirectory = root.appending(path: "third_party/trace-streamer/macx")
-        let bundle = FileManager.default.temporaryDirectory.appending(path: "ArkTrace-signed-helper-\(UUID().uuidString).app", directoryHint: .isDirectory)
+        let bundle = FileManager.default.temporaryDirectory.appending(
+            path: "ArkTrace-signed-helper-\(UUID().uuidString).app", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: bundle) }
         let executable = Self.bundleFile(named: "trace_streamer", in: bundle)
         let manifest = Self.bundleFile(named: "manifest.json", in: bundle)
@@ -598,19 +611,26 @@ final class AppDistributionTests: XCTestCase {
         return TraceStreamerResolver.appBundleManifestURL(bundleURL: bundle)
     }
     func testProductBackupRootRejectsUnsafeLocationsAndCurrentStorage() throws {
-        for location in [URL(filePath: "/"), FileManager.default.homeDirectoryForCurrentUser,
-                         URL(string: "https://example.invalid/backup")!, URL(filePath: "/private/tmp/a/../backup")] {
+        for location in [
+            URL(filePath: "/"), FileManager.default.homeDirectoryForCurrentUser,
+            URL(string: "https://example.invalid/backup")!, URL(filePath: "/private/tmp/a/../backup"),
+        ] {
             XCTAssertThrowsError(try TraceProductViewStateBackupConfiguration(backupDirectory: location))
         }
         let root = URL(filePath: "/private/tmp/backup-profile")
-        for location in [root, root.appending(path: "traces"), root.appending(path: "traces/backup"),
-                         root.appending(path: "staging/backup")] {
+        for location in [
+            root, root.appending(path: "traces"), root.appending(path: "traces/backup"),
+            root.appending(path: "staging/backup"),
+        ] {
             let backup = try TraceProductViewStateBackupConfiguration(backupDirectory: location)
-            XCTAssertThrowsError(try TraceProductConfiguration(bundleURL: URL(filePath: "/Applications/Consumer.app"),
-                cacheDirectory: root.appending(path: "traces"), stagingDirectory: root.appending(path: "staging"),
-                recentDocumentsKey: "Consumer.Trace.Recent.v1", signpostSubsystem: "com.example.consumer.trace",
-                bundledParser: TraceBundledParserLocation(executableRelativePath: "parser", manifestRelativePath: "manifest.json"),
-                viewStateBackup: backup))
+            XCTAssertThrowsError(
+                try TraceProductConfiguration(
+                    bundleURL: URL(filePath: "/Applications/Consumer.app"),
+                    cacheDirectory: root.appending(path: "traces"), stagingDirectory: root.appending(path: "staging"),
+                    recentDocumentsKey: "Consumer.Trace.Recent.v1", signpostSubsystem: "com.example.consumer.trace",
+                    bundledParser: TraceBundledParserLocation(
+                        executableRelativePath: "parser", manifestRelativePath: "manifest.json"),
+                    viewStateBackup: backup))
         }
     }
 

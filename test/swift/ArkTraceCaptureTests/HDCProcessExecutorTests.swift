@@ -47,8 +47,7 @@ final class HDCProcessExecutorTests: XCTestCase {
         }
         let timedOut = Mutex(false)
         let timeout = Task {
-            do { try await Task.sleep(for: .seconds(15)) }
-            catch { return }
+            do { try await Task.sleep(for: .seconds(15)) } catch { return }
             if process.isRunning {
                 timedOut.withLock { $0 = true }
                 _ = Darwin.kill(process.processIdentifier, SIGKILL)

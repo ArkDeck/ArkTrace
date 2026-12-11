@@ -9,6 +9,15 @@ set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 default:
     @just --list
 
+# Run strict Swift style lint and static architecture/boundary lint.
+lint:
+    sh hack/lint_swift_format.sh
+    python3 hack/verify_architecture_lint.py
+
+# Format all Swift files in place according to .swift-format and re-verify.
+format:
+    sh hack/lint_swift_format.sh --fix
+
 # Build the Swift package.
 build-swift:
     sh hack/run-swiftpm.sh build
@@ -37,8 +46,10 @@ test: test-swift
 api-baseline:
     sh hack/test_api_baseline.sh
 
-# Run offline contract and license checks.
+# Run offline architecture, contract, and license checks.
 contracts:
+    python3 hack/verify_architecture_lint.py
+    python3 hack/test_architecture_lint.py
     hack/verify_licenses.sh
     hack/verify_trace_streamer_lock.sh
     python3 hack/verify_arkdeck_contract.py --check

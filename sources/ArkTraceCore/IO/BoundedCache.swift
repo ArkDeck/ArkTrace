@@ -49,9 +49,10 @@ package final class ArkTraceBoundedCache<Key: Hashable & Sendable, Value: Sendab
             if let previous = state.values[key] {
                 state.totalCost -= previous.cost
             }
-            let wasPresent = state.values.updateValue(
-                Entry(value: value, cost: cost), forKey: key
-            ) != nil
+            let wasPresent =
+                state.values.updateValue(
+                    Entry(value: value, cost: cost), forKey: key
+                ) != nil
             state.totalCost += cost
             if promoteOnRead {
                 state.order.removeAll { $0 == key }

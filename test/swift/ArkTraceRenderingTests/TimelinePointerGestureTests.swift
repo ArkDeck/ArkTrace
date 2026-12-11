@@ -1,7 +1,8 @@
 import AppKit
 import ArkTraceCore
-@testable import ArkTraceRendering
 import XCTest
+
+@testable import ArkTraceRendering
 
 /// The two pointer gestures P7-T12 closes: a modified scroll wheel zooms
 /// (AUDIT G14) and a range selection's edges can be dragged one at a time
@@ -24,7 +25,8 @@ final class TimelinePointerGestureTests: XCTestCase {
         // Wide enough to sit under both selection edges below.
         let key = EventKey(table: .callstack, rowID: 1)
         let range = try TraceTimeRange(startNs: 200, endNs: 600)
-        let primitives: [TimelinePrimitive] = withEvents
+        let primitives: [TimelinePrimitive] =
+            withEvents
             ? [
                 .detail(
                     TimelineDetailPrimitive(
@@ -84,7 +86,6 @@ final class TimelinePointerGestureTests: XCTestCase {
             hasPreciseDeltas: hasPreciseDeltas, zooms: zooms
         )
     }
-
 
     /// Unmodified scrolling is untouched: horizontal pans by the raw delta it
     /// always used, vertical falls through to the enclosing scroll view.
@@ -197,29 +198,37 @@ final class TimelinePointerGestureTests: XCTestCase {
 
     /// The gesture upstream binds to `Ctrl + Scroll wheel`.
     func testModifiedVerticalScrollingZoomsInTheUpstreamDirection() throws {
-        guard case .zoom(let inScale) = resolveOne(
-            deltaX: 0, deltaY: 20, hasPreciseDeltas: true, zooms: true
-        ) else { return XCTFail("a modified vertical scroll must zoom") }
+        guard
+            case .zoom(let inScale) = resolveOne(
+                deltaX: 0, deltaY: 20, hasPreciseDeltas: true, zooms: true
+            )
+        else { return XCTFail("a modified vertical scroll must zoom") }
         XCTAssertLessThan(inScale, 1, "scrolling up narrows the viewport")
 
-        guard case .zoom(let outScale) = resolveOne(
-            deltaX: 0, deltaY: -20, hasPreciseDeltas: true, zooms: true
-        ) else { return XCTFail("a modified vertical scroll must zoom") }
+        guard
+            case .zoom(let outScale) = resolveOne(
+                deltaX: 0, deltaY: -20, hasPreciseDeltas: true, zooms: true
+            )
+        else { return XCTFail("a modified vertical scroll must zoom") }
         XCTAssertGreaterThan(outScale, 1, "scrolling down widens it")
         XCTAssertEqual(inScale * outScale, 1, accuracy: 1e-12, "the step is symmetric")
 
         // A wheel detent is one line, not one point: it has to be worth a
         // visible step on its own.
-        guard case .zoom(let detent) = resolveOne(
-            deltaX: 0, deltaY: 1, hasPreciseDeltas: false, zooms: true
-        ) else { return XCTFail("a wheel detent must zoom") }
+        guard
+            case .zoom(let detent) = resolveOne(
+                deltaX: 0, deltaY: 1, hasPreciseDeltas: false, zooms: true
+            )
+        else { return XCTFail("a wheel detent must zoom") }
         XCTAssertLessThan(detent, 0.95)
         XCTAssertGreaterThan(detent, 0.7)
 
         // A flung trackpad cannot teleport the viewport.
-        guard case .zoom(let flung) = resolveOne(
-            deltaX: 0, deltaY: 9_000, hasPreciseDeltas: true, zooms: true
-        ) else { return XCTFail("a large scroll must still zoom") }
+        guard
+            case .zoom(let flung) = resolveOne(
+                deltaX: 0, deltaY: 9_000, hasPreciseDeltas: true, zooms: true
+            )
+        else { return XCTFail("a large scroll must still zoom") }
         XCTAssertEqual(flung, exp(-TimelineScrollGesture.maximumZoomExponent), accuracy: 1e-12)
 
         // A modified *horizontal* scroll is still a pan, not an accidental zoom.

@@ -1,106 +1,63 @@
 # Contributing to ArkTrace
 
-Thanks for helping improve ArkTrace. This file is the public entry point. Day-to-day
-agent and maintainer boundaries live in [AGENTS.md](AGENTS.md). Capability living
-specs are [openspec/specs/](openspec/specs/); the AT-* text is
-[docs/design/SPECIFICATION.md](docs/design/SPECIFICATION.md). A behavior change
-starts as a package under [openspec/changes/](openspec/changes/README.md).
-Architecture is [docs/design/DESIGN.md](docs/design/DESIGN.md). The CLI contract
-is [docs/guides/CLI.md](docs/guides/CLI.md).
+Thanks for helping improve ArkTrace. Day-to-day agent and maintainer execution notes live in [AGENTS.md](AGENTS.md). Architecture is described in [docs/design/DESIGN.md](docs/design/DESIGN.md), and the CLI contract is in [docs/guides/CLI.md](docs/guides/CLI.md).
+
+ArkTrace has no prose specification workflow or document gate: architectural boundaries, module isolation, formatting, public API stability, and machine JSON contracts are enforced directly by compiler settings, unit tests, and static linters under `hack/`.
 
 Please read the [Code of Conduct](CODE_OF_CONDUCT.md) before participating.
-
-## What you can change
-
-ArkTrace is a native macOS local trace workbench: a macOS app and a host-only `arktrace` CLI. The app can capture from a device the user selects. The CLI and the analysis engine do not gain device control.
-
-Ordinary product work is one pull request: the behavior, the tests that prove
-it, and the docs that describe it. Keep these boundaries:
-
-- A raw trace is not modified in place, and parsing or analysis does not upload it.
-- The production parser is the pinned TraceStreamer identity, not a binary chosen from `PATH`.
-- CLI and API output stays typed, bounded, and versioned. It does not expose raw SQL, and machine output and product errors do not include a user's absolute path.
-- Disk IO, hashing, parsing, and database work in shared modules stays off the main actor.
-
-Do not open a pull request whose only content is a status flip, a readiness note,
-or a release tag. This repository does not cut git tags as part of routine work.
-The project is in development.
 
 ## Setup
 
 You need the tools listed in [README.md](README.md#requirements):
 
-- an Apple silicon Mac running macOS 26 or later, with Xcode 27.0 (Swift 6.4), for the app and the Swift package
-- an OpenHarmony `hdc` executable only when the work captures from a device
+- an Apple silicon Mac running macOS 26 or later, with Xcode 27.0 (Swift 6.4), for the app, the Swift package, and `xcrun swift-format`
+- an OpenHarmony `hdc` executable only when capturing from a device in the GUI app
 
-The root [`justfile`](justfile) wraps the existing commands. It does not introduce
-a second build system. Run `just` to list recipes. The same commands work without
-`just`.
+The root [`justfile`](justfile) wraps the existing commands without adding a second build system. Run `just` to list recipes.
 
-## Build, test, and lint
+## Build, lint, and test
 
 From the repository root:
 
 ```bash
+just lint           # Xcode swift-format strict lint + static architecture/boundary lint
+just format         # Format Swift sources in place with .swift-format
 just build-swift    # Swift package
 just build-app      # macOS app
 just test-swift     # Swift package tests
-just api-baseline   # out-of-package public API check
-just contracts      # offline license, parser lock, and API contract checks
-just ci-plan        # print the path-aware lane plan; it does not run the lanes
+just api-baseline   # Out-of-package public API check
+just contracts      # Offline architecture, license, parser lock, palette, and API contract gates
+just ci-plan        # Print the path-aware CI lane plan
 ```
 
-Equivalent commands, if `just` is not installed:
+Equivalent commands without `just`:
 
 ```bash
+sh hack/lint_swift_format.sh
+sh hack/lint_swift_format.sh --fix
+python3 hack/verify_architecture_lint.py
 sh hack/run-swiftpm.sh build
 sh hack/run-swiftpm.sh test --filter '<suite>'
 sh hack/run-xcodebuild.sh
 sh hack/test_api_baseline.sh
 ```
 
-Targeted checks before push:
-
-- Swift: `sh hack/run-swiftpm.sh test --filter <suite>`
-- App changes: `sh hack/run-xcodebuild.sh`
-- Public Swift API or a dependency edge: `sh hack/test_api_baseline.sh`
-- Offline contracts: `just contracts`
-- The lane plan for the diff: `just ci-plan`, or pipe changed paths into `sh hack/ci_plan.sh`
-
-The runners keep a stable source mirror and cache. Do not pass `--package-path`,
-`--scratch-path`, or `--cache-path` to the SwiftPM runner. Do not run the full
-CI matrix locally. GitHub `CI required` is the complete gate.
+The build runners manage a stable source mirror and cache; do not pass `--package-path`, `--scratch-path`, or `--cache-path` to `hack/run-swiftpm.sh`. GitHub `CI required` is the complete merge gate.
 
 ## Pull requests
 
-1. Branch from the latest `main`. Use an `agent/<short-topic>` branch for
-   agent-drafted work. The name must match `agent/**`.
-2. Keep the branch independent. Do not stack it on another open pull request.
-   Rebase onto `main` when `main` moves.
-3. Push the branch. [`.github/workflows/agent-pr.yml`](.github/workflows/agent-pr.yml)
-   opens the pull request as `github-actions[bot]`. Do not open a second pull
-   request for the same branch.
-4. Write the title and body in English. State what changed, why, and how you
-   checked it. The template is
-   [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md).
-5. The required status check on `main` is `CI required`. A green check is
-   verification, not maintainer approval.
-6. A human CODEOWNER review is required before merge. See
-   [`.github/CODEOWNERS`](.github/CODEOWNERS). Agents do not merge.
-
-Merge is a maintainer action. This repository accepts rebase merges only.
-Do not force-push `main`.
+1. Branch from the latest `main`. Use an `agent/<short-topic>` branch for agent-drafted work (`agent/**`).
+2. Keep the branch independent and rebase onto `main` when `main` moves.
+3. Push the branch. [`.github/workflows/agent-pr.yml`](.github/workflows/agent-pr.yml) opens the pull request as `github-actions[bot]` for `agent/**` branches.
+4. Write the title and body in English using [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md): state what changed, why, and how you verified it.
+5. `CI required` must be green and a human CODEOWNER review ([`.github/CODEOWNERS`](.github/CODEOWNERS)) is required before rebase merge.
 
 ## Secrets and trace data
 
-Do not commit device serial numbers, account names, machine names, home
-directory paths, signing keys, or raw traces that contain private data. Logs
-and evidence that land in the repository must already be redacted.
+Do not commit device serial numbers, account names, machine names, home directory paths, signing keys, or raw traces containing private data (`hack/verify_architecture_lint.py` and offline gates reject unredacted host paths).
 
-Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
-Do not file a public issue for a security report.
+Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the
-[MIT License](LICENSE).
+By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).

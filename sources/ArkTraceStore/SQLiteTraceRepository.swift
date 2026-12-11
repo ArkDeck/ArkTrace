@@ -79,13 +79,15 @@ struct PreparedReadySchema: Sendable {
         let dataDict = try columns("data_dict")
         let dataType = try columns("data_type")
         argumentsHaveID = args.contains("id")
-        argumentsAvailable = callstackHasArgSetID
+        argumentsAvailable =
+            callstackHasArgSetID
             && args.isSuperset(of: ["key", "datatype", "value", "argset"])
             && dataDict.isSuperset(of: ["id", "data"])
             && dataType.isSuperset(of: ["typeId", "desc"])
         let frameSlice = try columns("frame_slice")
         frameSliceHasThreadKey = frameSlice.contains("itid")
-        framesAvailable = frameSlice
+        framesAvailable =
+            frameSlice
             .isSuperset(of: ["id", "ts", "dur", "vsync", "ipid", "type", "flag"])
         cpuFilterHasUnit = cpuFilter.contains("unit")
         processFilterHasUnit = processFilter.contains("unit")
@@ -198,7 +200,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
     /// fixed order so queries spanning both scopes stay deterministic.
     private func orderedCounterSampleTables() -> [CounterSampleTable] {
         var seen: Set<CounterSampleTable> = []
-        return (validation.cpuCounterSampleTables
+        return
+            (validation.cpuCounterSampleTables
             + validation.processCounterSampleTables)
             .filter { seen.insert($0).inserted }
     }
@@ -285,8 +288,9 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             }
             let validation = try TraceSchemaAdapter.validate(db)
             if let expectedPreparation {
-                guard expectedPreparation.schemaAdapterVersion
-                    == TraceDatabaseStagingPreparer.schemaAdapterVersion,
+                guard
+                    expectedPreparation.schemaAdapterVersion
+                        == TraceDatabaseStagingPreparer.schemaAdapterVersion,
                     expectedPreparation.indexVersion
                         == TraceDatabaseStagingPreparer.indexVersion,
                     expectedPreparation.schemaFingerprint == validation.schemaFingerprint
@@ -372,25 +376,25 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
         let parserIdentity = self.parserIdentity
         let source = self.source
         let expectedIdentity = databaseFileIdentity
-        var cpu = Array<TraceEventPage<CpuSlice>?>(
+        var cpu = [TraceEventPage<CpuSlice>?](
             repeating: nil, count: batch.cpuSlices.count
         )
-        var states = Array<TraceEventPage<ThreadStateInterval>?>(
+        var states = [TraceEventPage<ThreadStateInterval>?](
             repeating: nil, count: batch.threadStates.count
         )
-        var slices = Array<TraceEventPage<TraceSlice>?>(
+        var slices = [TraceEventPage<TraceSlice>?](
             repeating: nil, count: batch.slices.count
         )
-        var counters = Array<TraceEventPage<CounterSeries>?>(
+        var counters = [TraceEventPage<CounterSeries>?](
             repeating: nil, count: batch.counters.count
         )
-        var counterSeriesPages = Array<TraceEventPage<CounterSeriesDescriptor>?>(
+        var counterSeriesPages = [TraceEventPage<CounterSeriesDescriptor>?](
             repeating: nil, count: batch.counterSeries.count
         )
-        var densities = Array<TraceDensityResult?>(
+        var densities = [TraceDensityResult?](
             repeating: nil, count: batch.densities.count
         )
-        var threadDirectories = Array<BoundedPage<TraceThread>?>(
+        var threadDirectories = [BoundedPage<TraceThread>?](
             repeating: nil, count: batch.threads.count
         )
         try await withThrowingTaskGroup(of: RepositoryEventBatchItem.self) { group in
@@ -516,45 +520,45 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
     /// attached to this repository records its exact SQL and binding count.
     func performPerformanceQuery(_ query: TracePerformanceQuery) async throws {
         switch query {
-            case .cpuDetail(let range, let deadline):
-                _ = try await cpuSlices(
-                    try CpuSliceQuery(range: range, cpu: 0, limit: 1, deadline: deadline)
+        case .cpuDetail(let range, let deadline):
+            _ = try await cpuSlices(
+                try CpuSliceQuery(range: range, cpu: 0, limit: 1, deadline: deadline)
+            )
+        case .threadStateDetail(let range, let deadline):
+            _ = try await threadStates(
+                try ThreadStateQuery(
+                    range: range, threadKey: ThreadKey(itid: 1),
+                    limit: 1, deadline: deadline
                 )
-            case .threadStateDetail(let range, let deadline):
-                _ = try await threadStates(
-                    try ThreadStateQuery(
-                        range: range, threadKey: ThreadKey(itid: 1),
-                        limit: 1, deadline: deadline
-                    )
+            )
+        case .namedSliceDetail(let range, let deadline):
+            _ = try await slices(
+                try TraceSliceQuery(
+                    range: range, threadKey: ThreadKey(itid: 1),
+                    limit: 1, deadline: deadline
                 )
-            case .namedSliceDetail(let range, let deadline):
-                _ = try await slices(
-                    try TraceSliceQuery(
-                        range: range, threadKey: ThreadKey(itid: 1),
-                        limit: 1, deadline: deadline
-                    )
+            )
+        case .cpuDensity(let range, let deadline):
+            _ = try await density(
+                try TraceDensityQuery(
+                    range: range, source: .cpu(0), bucketCount: 64,
+                    deadline: deadline
                 )
-            case .cpuDensity(let range, let deadline):
-                _ = try await density(
-                    try TraceDensityQuery(
-                        range: range, source: .cpu(0), bucketCount: 64,
-                        deadline: deadline
-                    )
+            )
+        case .threadStateDensity(let range, let deadline):
+            _ = try await density(
+                try TraceDensityQuery(
+                    range: range, source: .threadState(ThreadKey(itid: 1)),
+                    bucketCount: 64, deadline: deadline
                 )
-            case .threadStateDensity(let range, let deadline):
-                _ = try await density(
-                    try TraceDensityQuery(
-                        range: range, source: .threadState(ThreadKey(itid: 1)),
-                        bucketCount: 64, deadline: deadline
-                    )
+            )
+        case .namedSliceDensity(let range, let deadline):
+            _ = try await density(
+                try TraceDensityQuery(
+                    range: range, source: .namedSlice(ThreadKey(itid: 1)),
+                    bucketCount: 64, deadline: deadline
                 )
-            case .namedSliceDensity(let range, let deadline):
-                _ = try await density(
-                    try TraceDensityQuery(
-                        range: range, source: .namedSlice(ThreadKey(itid: 1)),
-                        bucketCount: 64, deadline: deadline
-                    )
-                )
+            )
         }
     }
 
@@ -749,7 +753,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             relativeRange,
             inclusiveEnd: query.range == nil
         )
-        let includesSaturatedFinalTimestamp = query.range == nil
+        let includesSaturatedFinalTimestamp =
+            query.range == nil
             && validation.traceEndTs == Int64.max
         let rowLimit = query.maximumRowsPerSection
         let eventLimit = query.maximumEventsPerSection
@@ -757,7 +762,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
         // CPU count is trace topology, not a range-scoped event count in
         // AT-AN-001. Every table is sampled by rowid before filtering or
         // reduction, so the caller's budget bounds actual SQLite work.
-        let cpuCount = validation.capabilities.cpuScheduling
+        let cpuCount =
+            validation.capabilities.cpuScheduling
             ? try boundedDistinctCPUCount(
                 limit: eventLimit,
                 deadline: query.deadline
@@ -792,7 +798,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             )
         )
 
-        let cpuSliceCount = validation.capabilities.cpuScheduling
+        let cpuSliceCount =
+            validation.capabilities.cpuScheduling
             ? try boundedEventCount(
                 table: "sched_slice",
                 range: absoluteRange,
@@ -800,7 +807,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
                 limit: eventLimit,
                 deadline: query.deadline
             ) : nil
-        let threadStateCount = validation.capabilities.threadStates
+        let threadStateCount =
+            validation.capabilities.threadStates
             ? try boundedEventCount(
                 table: "thread_state",
                 range: absoluteRange,
@@ -808,7 +816,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
                 limit: eventLimit,
                 deadline: query.deadline
             ) : nil
-        let namedSliceCount = validation.capabilities.namedSlices
+        let namedSliceCount =
+            validation.capabilities.namedSlices
             ? try boundedEventCount(
                 table: "callstack",
                 range: absoluteRange,
@@ -852,7 +861,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
         guard validation.capabilities.cpuScheduling else { return .unavailable }
         let range = try validatedAbsoluteRange(query.range)
         let predicate = TraceEventIntersection.sqlPredicate(alias: "s")
-        let baseBindings = TraceEventIntersection.bindings(queryStart: range.start,
+        let baseBindings = TraceEventIntersection.bindings(
+            queryStart: range.start,
             queryEnd: range.end, traceEnd: validation.traceEndTs)
         var cpus: [TraceCPUIdentity] = []
         var previous: Int64?
@@ -866,7 +876,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
                 observesTaskCancellation: true, deadline: query.deadline
             ) { $0.int64(0) }
             guard let cpu = next.first.flatMap({ $0 }) else { break }
-            cpus.append(TraceCPUIdentity(cpu: cpu)); previous = cpu
+            cpus.append(TraceCPUIdentity(cpu: cpu))
+            previous = cpu
             if cpu == Int64.max { break }
         }
         let cpuRows = cpus.count
@@ -876,26 +887,38 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             bindings: baseBindings + [.int64(Int64(query.activityLimit) + 1)],
             observesTaskCancellation: true, deadline: query.deadline
         ) { row in
-            (id: row.int64(0), ts: row.int64(1), dur: row.int64(2),
-             durNull: row.isNull(2), cpu: row.int64(3), owner: row.int64(4))
+            (
+                id: row.int64(0), ts: row.int64(1), dur: row.int64(2),
+                durNull: row.isNull(2), cpu: row.int64(3), owner: row.int64(4)
+            )
         }
         var quality = EventQuality()
         var activity: [TraceCPUActivity] = []
         for row in rows.prefix(query.activityLimit) {
             try checkQueryBoundary(query.deadline)
             guard row.id != nil else { throw Self.invalidIdentity(table: "sched_slice") }
-            guard row.cpu != nil else { quality.invalidNumeric += 1; continue }
-            guard try eventInterval(timestamp: row.ts, duration: row.dur,
-                durationIsNull: row.durNull, table: "sched_slice", quality: &quality) != nil else { continue }
-            activity.append(TraceCPUActivity(processKey: row.owner.flatMap {
-                $0 == 0 ? nil : ProcessKey(ipid: $0)
-            }))
+            guard row.cpu != nil else {
+                quality.invalidNumeric += 1
+                continue
+            }
+            guard
+                try eventInterval(
+                    timestamp: row.ts, duration: row.dur,
+                    durationIsNull: row.durNull, table: "sched_slice", quality: &quality) != nil
+            else { continue }
+            activity.append(
+                TraceCPUActivity(
+                    processKey: row.owner.flatMap {
+                        $0 == 0 ? nil : ProcessKey(ipid: $0)
+                    }))
         }
         try checkQueryBoundary(query.deadline)
         return TraceCPUCatalog(
-            cpus: eventPage(items: Array(cpus.prefix(query.limit)), sourceRows: cpuRows,
+            cpus: eventPage(
+                items: Array(cpus.prefix(query.limit)), sourceRows: cpuRows,
                 limit: query.limit, table: "sched_slice", quality: EventQuality()),
-            activity: eventPage(items: activity, sourceRows: rows.count,
+            activity: eventPage(
+                items: activity, sourceRows: rows.count,
                 limit: query.activityLimit, table: "sched_slice", quality: quality)
         )
     }
@@ -930,12 +953,14 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
         }
         bindings.append(.int64(Int64(query.limit) + 1))
 
-        let endStateSelection = schedSliceHasEndState
+        let endStateSelection =
+            schedSliceHasEndState
             ? "CASE WHEN typeof(s.end_state) = 'text' "
                 + "AND length(CAST(s.end_state AS BLOB)) <= 256 "
                 + "THEN s.end_state ELSE NULL END"
             : "NULL"
-        let prioritySelection = schedSliceHasPriority
+        let prioritySelection =
+            schedSliceHasPriority
             ? "CASE WHEN typeof(s.priority) = 'integer' THEN s.priority ELSE NULL END"
             : "NULL"
         var invalidValueTerms = [
@@ -1012,7 +1037,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
                 durationIsNull: row.durationIsNull, table: "sched_slice", quality: &quality
             )
             guard let interval else { continue }
-            quality.missingReference += (row.missingProcess ? 1 : 0)
+            quality.missingReference +=
+                (row.missingProcess ? 1 : 0)
                 + (row.missingThread ? 1 : 0)
             items.append(
                 CpuSlice(
@@ -1077,7 +1103,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             conditions.append(Self.normalizedStatePredicate(value, column: "s.state"))
         }
         bindings.append(.int64(Int64(query.limit) + 1))
-        let cpuSelection = threadStateHasCPU
+        let cpuSelection =
+            threadStateHasCPU
             ? "CASE WHEN typeof(s.cpu) = 'integer' THEN s.cpu ELSE NULL END"
             : "NULL"
         var invalidValueTerms = [
@@ -1256,25 +1283,30 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             bindings.append(.int64(value))
         }
         bindings.append(.int64(Int64(query.limit) + 1))
-        let depthSelection = callstackHasDepth
+        let depthSelection =
+            callstackHasDepth
             ? "CASE WHEN typeof(s.depth) = 'integer' THEN s.depth ELSE NULL END"
             : "NULL"
-        let categorySelection = callstackHasCategory
+        let categorySelection =
+            callstackHasCategory
             ? "CASE WHEN typeof(s.cat) = 'text' "
                 + "AND length(CAST(s.cat AS BLOB)) <= 1024 THEN s.cat ELSE NULL END"
             : "NULL"
-        let parentSelection = callstackHasParentID
+        let parentSelection =
+            callstackHasParentID
             ? "CASE WHEN typeof(s.parent_id) = 'integer' "
                 + "AND s.parent_id > 0 AND s.parent_id <> 4294967295 "
                 + "THEN s.parent_id ELSE NULL END"
             : "NULL"
-        let asyncSelection = callstackHasCookie
+        let asyncSelection =
+            callstackHasCookie
             ? "CASE WHEN typeof(s.cookie) = 'integer' AND s.cookie <> 0 THEN 1 ELSE 0 END"
             : "0"
         // Only when the caller asked. `argsetid` is in no ArkTrace index, so
         // naming it here is what decides whether the viewport's hottest query
         // gets a covering-index plan (DESIGN §9.4 / §14.2.4).
-        let argSetSelection = callstackHasArgSetID && query.includesArgumentSet
+        let argSetSelection =
+            callstackHasArgSetID && query.includesArgumentSet
             ? "CASE WHEN typeof(s.argsetid) = 'integer' THEN s.argsetid ELSE NULL END"
             : "NULL"
         var invalidValueTerms = [
@@ -1408,7 +1440,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
         guard argumentsAvailable else { return .unavailable }
         // `id` is additive. A minimum compatible args table still has a
         // deterministic order, including resolved ties after dictionary joins.
-        let order = (argumentsHaveID ? "a.id ASC, " : "")
+        let order =
+            (argumentsHaveID ? "a.id ASC, " : "")
             + "a.key ASC, a.datatype ASC, a.value ASC, keyDict.data ASC, t.desc ASC, valueDict.data ASC"
         let rows = try db.query(
             """
@@ -1555,9 +1588,11 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
         for table in Set(
             validation.cpuCounterSampleTables + validation.processCounterSampleTables
         ) {
-            guard let alias = try db.unshadowedRowIDAlias(
-                of: table.rawValue, deadline: query.deadline
-            ) else {
+            guard
+                let alias = try db.unshadowedRowIDAlias(
+                    of: table.rawValue, deadline: query.deadline
+                )
+            else {
                 throw ArkTraceError(
                     code: .traceSchemaUnsupported,
                     stage: .querying,
@@ -1648,18 +1683,15 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
                     message: "Counter filter identity produced a duplicate sample"
                 )
             }
-            invalidOptionalValues[row.sampleTable, default: 0]
-                += row.invalidOptionalValueCount
+            invalidOptionalValues[row.sampleTable, default: 0] += row.invalidOptionalValueCount
             missingProcessReferences += row.missingProcessReferenceCount
             let clampedTimestampsBefore = counterQuality.clampedTimestamp
             let clampedDurationsBefore = counterQuality.clampedDuration
             let normalized = try normalizedCounterSample(
                 row, quality: &counterQuality
             )
-            clampedTimestamps[row.sampleTable, default: 0]
-                += counterQuality.clampedTimestamp - clampedTimestampsBefore
-            clampedDurations[row.sampleTable, default: 0]
-                += counterQuality.clampedDuration - clampedDurationsBefore
+            clampedTimestamps[row.sampleTable, default: 0] += counterQuality.clampedTimestamp - clampedTimestampsBefore
+            clampedDurations[row.sampleTable, default: 0] += counterQuality.clampedDuration - clampedDurationsBefore
             grouped[key, default: []].append(
                 CounterSample(
                     key: eventKey,
@@ -1852,18 +1884,23 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             bindings.append(contentsOf: timeFilter.bindings)
         }
         let isProcessScope = scope == .process
-        let processJoin = isProcessScope
+        let processJoin =
+            isProcessScope
             ? "LEFT JOIN process AS p ON p.ipid = f.ipid" : ""
-        let pidSelection = isProcessScope
+        let pidSelection =
+            isProcessScope
             ? "CASE WHEN typeof(p.pid) = 'integer' THEN p.pid ELSE NULL END" : "NULL"
-        let processNameSelection = isProcessScope
+        let processNameSelection =
+            isProcessScope
             ? "CASE WHEN typeof(p.name) = 'text' "
                 + "AND length(CAST(p.name AS BLOB)) <= 4096 THEN p.name ELSE NULL END"
             : "NULL"
-        let missingProcessSelection = isProcessScope
+        let missingProcessSelection =
+            isProcessScope
             ? "CASE WHEN f.ipid <> 0 AND p.ipid IS NULL THEN 1 ELSE 0 END"
             : "0"
-        let unitSelection = hasUnit
+        let unitSelection =
+            hasUnit
             ? "CASE WHEN typeof(f.unit) = 'text' "
                 + "AND length(CAST(f.unit AS BLOB)) <= 256 THEN f.unit ELSE NULL END"
             : "NULL"
@@ -1883,7 +1920,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
                     + "OR length(CAST(p.name AS BLOB)) > 4096) THEN 1 ELSE 0 END"
             )
         }
-        let invalidSelection = invalidValueTerms.isEmpty
+        let invalidSelection =
+            invalidValueTerms.isEmpty
             ? "0" : invalidValueTerms.joined(separator: " + ")
         bindings.append(.int64(Int64(limit) + 1))
         let rows = try db.query(
@@ -2003,10 +2041,11 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             bindings.append(contentsOf: bucketBindings)
             bindings.append(.int64(validation.traceStartTs))
             bindings.append(.int64(validation.traceEndTs))
-            bindings.append(contentsOf: TraceEventIntersection.bindings(
-                queryStart: range.start, queryEnd: range.end,
-                traceEnd: validation.traceEndTs
-            ))
+            bindings.append(
+                contentsOf: TraceEventIntersection.bindings(
+                    queryStart: range.start, queryEnd: range.end,
+                    traceEnd: validation.traceEndTs
+                ))
             bindings.append(.int64(cpu))
             sampleSQL = """
                 SELECT MIN(\(query.bucketCount - 1), MAX(0,
@@ -2027,10 +2066,11 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             bindings.append(contentsOf: bucketBindings)
             bindings.append(.int64(validation.traceStartTs))
             bindings.append(.int64(validation.traceEndTs))
-            bindings.append(contentsOf: TraceEventIntersection.bindings(
-                queryStart: range.start, queryEnd: range.end,
-                traceEnd: validation.traceEndTs
-            ))
+            bindings.append(
+                contentsOf: TraceEventIntersection.bindings(
+                    queryStart: range.start, queryEnd: range.end,
+                    traceEnd: validation.traceEndTs
+                ))
             bindings.append(.int64(threadKey.itid))
             sampleSQL = """
                 SELECT MIN(\(query.bucketCount - 1), MAX(0,
@@ -2051,10 +2091,11 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             bindings.append(contentsOf: bucketBindings)
             bindings.append(.int64(validation.traceStartTs))
             bindings.append(.int64(validation.traceEndTs))
-            bindings.append(contentsOf: TraceEventIntersection.bindings(
-                queryStart: range.start, queryEnd: range.end,
-                traceEnd: validation.traceEndTs
-            ))
+            bindings.append(
+                contentsOf: TraceEventIntersection.bindings(
+                    queryStart: range.start, queryEnd: range.end,
+                    traceEnd: validation.traceEndTs
+                ))
             let threadCondition: String
             if let threadKey {
                 bindings.append(.int64(threadKey.itid))
@@ -2092,10 +2133,11 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             bindings.append(contentsOf: bucketBindings)
             bindings.append(.int64(validation.traceStartTs))
             bindings.append(.int64(validation.traceEndTs))
-            bindings.append(contentsOf: TraceEventIntersection.bindings(
-                queryStart: range.start, queryEnd: range.end,
-                traceEnd: validation.traceEndTs
-            ))
+            bindings.append(
+                contentsOf: TraceEventIntersection.bindings(
+                    queryStart: range.start, queryEnd: range.end,
+                    traceEnd: validation.traceEndTs
+                ))
             let processCondition: String
             if let processKey {
                 bindings.append(.int64(processKey.ipid))
@@ -2204,7 +2246,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
                     message: "Density bucket cannot be represented"
                 )
             }
-            let end = endOverflow
+            let end =
+                endOverflow
                 ? query.range.endNs : min(candidateEnd, query.range.endNs)
             clampedTimestampCount += row.clampedTimestamps ?? 0
             invalidCounterDurationCount += row.invalidDurations ?? 0
@@ -2424,7 +2467,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             max(validation.traceStartTs, absoluteEnd)
         )
         if timestamp < validation.traceStartTs
-            || absoluteEnd != clampedAbsoluteEnd {
+            || absoluteEnd != clampedAbsoluteEnd
+        {
             quality.clampedDuration += 1
         }
         let end = try requiredRelative(clampedAbsoluteEnd)
@@ -2580,27 +2624,34 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             }
         }
         bindings.append(.int64(Int64(limit) + 1))
-        let durationSelection = sampleHasDuration
+        let durationSelection =
+            sampleHasDuration
             ? "CASE WHEN typeof(m.dur) = 'integer' THEN m.dur ELSE NULL END"
             : "0"
-        let durationStateSelection = sampleHasDuration
+        let durationStateSelection =
+            sampleHasDuration
             ? "CASE WHEN m.dur IS NULL THEN 1 "
                 + "WHEN typeof(m.dur) = 'integer' THEN 2 ELSE 3 END"
             : "0"
-        let unitSelection = hasUnit
+        let unitSelection =
+            hasUnit
             ? "CASE WHEN typeof(f.unit) = 'text' "
                 + "AND length(CAST(f.unit AS BLOB)) <= 256 THEN f.unit ELSE NULL END"
             : "NULL"
         let isProcessScope = filterTable == "process_measure_filter"
-        let processJoin = isProcessScope
+        let processJoin =
+            isProcessScope
             ? "LEFT JOIN process AS p ON p.ipid = f.ipid" : ""
-        let pidSelection = isProcessScope
+        let pidSelection =
+            isProcessScope
             ? "CASE WHEN typeof(p.pid) = 'integer' THEN p.pid ELSE NULL END" : "NULL"
-        let processNameSelection = isProcessScope
+        let processNameSelection =
+            isProcessScope
             ? "CASE WHEN typeof(p.name) = 'text' "
                 + "AND length(CAST(p.name AS BLOB)) <= 4096 THEN p.name ELSE NULL END"
             : "NULL"
-        let missingProcessSelection = isProcessScope
+        let missingProcessSelection =
+            isProcessScope
             ? "CASE WHEN f.ipid <> 0 AND p.ipid IS NULL THEN 1 ELSE 0 END"
             : "0"
         var invalidValueTerms: [String] = []
@@ -2625,7 +2676,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
                     + "OR length(CAST(p.name AS BLOB)) > 4096) THEN 1 ELSE 0 END"
             )
         }
-        let invalidSelection = invalidValueTerms.isEmpty
+        let invalidSelection =
+            invalidValueTerms.isEmpty
             ? "0" : invalidValueTerms.joined(separator: " + ")
         let rows = try db.query(
             """
@@ -2863,11 +2915,13 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             let timeFilter = counterTimeFilter(
                 range: range, hasDuration: sampleHasDuration
             )
-            let invalidDuration = sampleHasDuration
+            let invalidDuration =
+                sampleHasDuration
                 ? "CASE WHEN m.dur IS NOT NULL AND typeof(m.dur) <> 'integer' "
                     + "THEN 1 ELSE 0 END"
                 : "0"
-            let clampedDuration = sampleHasDuration
+            let clampedDuration =
+                sampleHasDuration
                 ? "CASE WHEN typeof(m.dur) = 'integer' AND m.dur > 0 "
                     + "AND (m.dur > ? OR m.ts + m.dur > ?) THEN 1 ELSE 0 END"
                 : "0"
@@ -3222,7 +3276,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
             // bound; the entry may have been alive for the whole window.
             let startsBeforeRangeEnd: Bool
             if let startNs {
-                startsBeforeRangeEnd = startNs < range.end
+                startsBeforeRangeEnd =
+                    startNs < range.end
                     || (includesFinalTimestamp && startNs == range.end)
             } else {
                 startsBeforeRangeEnd = true
@@ -3249,8 +3304,9 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
         limit: Int,
         deadline: ContinuousClock.Instant
     ) throws -> TraceBoundedCount? {
-        guard validation.capabilities.cpuCounters
-            || validation.capabilities.processCounters
+        guard
+            validation.capabilities.cpuCounters
+                || validation.capabilities.processCounters
         else { return nil }
         // Counter detail and this count must agree on interval intersection,
         // so both go through `counterTimeFilter`. Pushing it into SQL keeps
@@ -3459,7 +3515,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
                         category: .invalidValue,
                         scope: "stat.source",
                         count: invalidUTF8Count,
-                        message: "stat.source: \(invalidUTF8Count) sampled invalid UTF-8 value(s) excluded from event counts"
+                        message:
+                            "stat.source: \(invalidUTF8Count) sampled invalid UTF-8 value(s) excluded from event counts"
                     )
                 ] : []
         )
@@ -3483,8 +3540,9 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
                 var right = middle
                 var output = lower
                 while left < middle || right < upper {
-                    if right >= upper || (left < middle
-                        && source[left].lexicographicallyPrecedes(source[right]))
+                    if right >= upper
+                        || (left < middle
+                            && source[left].lexicographicallyPrecedes(source[right]))
                     {
                         destination[output] = source[left]
                         left += 1
@@ -3720,7 +3778,8 @@ package actor SQLiteTraceRepository: TraceRepositoryProtocol {
                     category: .unavailableValue,
                     scope: "\(table).start_ts",
                     count: summary.unknownStartSampled,
-                    message: "\(table).start_ts: \(summary.unknownStartSampled) sampled row(s) have no start timestamp; they are counted but cannot be excluded by the requested range"
+                    message:
+                        "\(table).start_ts: \(summary.unknownStartSampled) sampled row(s) have no start timestamp; they are counted but cannot be excluded by the requested range"
                 )
             )
         }

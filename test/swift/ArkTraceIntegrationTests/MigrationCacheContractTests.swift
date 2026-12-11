@@ -29,13 +29,17 @@ final class MigrationCacheContractTests: XCTestCase {
     func testSharedRustMigrationCacheIdentityAndLeaseVectorsAgainstSwiftOracle() throws {
         let root = URL(filePath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let corpus = try JSONDecoder().decode(Corpus.self, from: Data(contentsOf:
-            root.appending(path: "api/cache-lease-vectors.json")))
+        let corpus = try JSONDecoder().decode(
+            Corpus.self,
+            from: Data(
+                contentsOf:
+                    root.appending(path: "api/cache-lease-vectors.json")))
         XCTAssertEqual(corpus.version, 1)
         XCTAssertFalse(corpus.vectors.isEmpty)
         for vector in corpus.vectors {
             let input = vector.input
-            let key = try? TraceCacheKey(traceSHA256: input.traceSHA256,
+            let key = try? TraceCacheKey(
+                traceSHA256: input.traceSHA256,
                 parserBinarySHA256: input.parserBinarySHA256, upstreamRevision: input.upstreamRevision,
                 schemaAdapterVersion: input.schemaAdapterVersion, indexSchemaVersion: input.indexSchemaVersion)
             XCTAssertEqual(key != nil, vector.valid, vector.id)

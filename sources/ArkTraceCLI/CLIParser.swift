@@ -205,7 +205,9 @@ package struct CLIArgumentParser: Sendable {
             var positionals: [String] = []
             try parseLocal(tail, optionsTerminated: optionsTerminated) { _, _, _ in
                 false
-            } positional: { positionals.append($0) }
+            } positional: {
+                positionals.append($0)
+            }
             guard positionals.isEmpty else {
                 throw CLIParsing.invalid("licenses does not accept operands")
             }
@@ -219,7 +221,9 @@ package struct CLIArgumentParser: Sendable {
                 try markOnce(option, seen: &seen)
                 selfTest = true
                 return true
-            } positional: { positionals.append($0) }
+            } positional: {
+                positionals.append($0)
+            }
             guard positionals.isEmpty else {
                 throw CLIParsing.invalid("doctor does not accept a trace operand")
             }
@@ -228,7 +232,9 @@ package struct CLIArgumentParser: Sendable {
             var positionals: [String] = []
             try parseLocal(tail, optionsTerminated: optionsTerminated) { _, _, _ in
                 false
-            } positional: { positionals.append($0) }
+            } positional: {
+                positionals.append($0)
+            }
             return .inspect(trace: try exactlyOneTrace(positionals, command: name))
         case "summary":
             return try parseSummary(tail, optionsTerminated: optionsTerminated)
@@ -294,7 +300,9 @@ package struct CLIArgumentParser: Sendable {
                 )
             }
             return true
-        } positional: { positionals.append($0) }
+        } positional: {
+            positionals.append($0)
+        }
         guard let view, let start, let end else {
             throw CLIParsing.invalid("query requires --view, --start-ns, and --end-ns")
         }
@@ -347,7 +355,9 @@ package struct CLIArgumentParser: Sendable {
                 )
             }
             return true
-        } positional: { positionals.append($0) }
+        } positional: {
+            positionals.append($0)
+        }
         let time: TraceContextTimeSelection
         if let timestamp, let windowMs, start == nil, end == nil {
             let (windowNs, overflow) = windowMs.multipliedReportingOverflow(by: 1_000_000)
@@ -415,7 +425,9 @@ package struct CLIArgumentParser: Sendable {
                 )
             }
             return true
-        } positional: { positionals.append($0) }
+        } positional: {
+            positionals.append($0)
+        }
         guard let kind, (start == nil) == (end == nil) else {
             throw CLIParsing.invalid("analyze requires --kind and a complete optional range")
         }
@@ -562,7 +574,9 @@ package struct CLIArgumentParser: Sendable {
                 return false
             }
             return true
-        } positional: { positionals.append($0) }
+        } positional: {
+            positionals.append($0)
+        }
         let trace = try exactlyOneTrace(positionals, command: "summary")
         guard (start == nil) == (end == nil) else {
             throw CLIParsing.invalid("--start-ns and --end-ns must be provided together")
@@ -601,7 +615,9 @@ package struct CLIArgumentParser: Sendable {
                 return false
             }
             return true
-        } positional: { positionals.append($0) }
+        } positional: {
+            positionals.append($0)
+        }
         return .processes(
             trace: try exactlyOneTrace(positionals, command: "processes"),
             pid: pid,
@@ -647,7 +663,9 @@ package struct CLIArgumentParser: Sendable {
                 return false
             }
             return true
-        } positional: { positionals.append($0) }
+        } positional: {
+            positionals.append($0)
+        }
         guard processKey == nil || pid == nil else {
             throw CLIParsing.invalid("--process-key and --pid are mutually exclusive")
         }

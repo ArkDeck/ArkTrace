@@ -120,8 +120,10 @@ package struct TraceCacheMetadata: Hashable, Codable, Sendable {
     private static func requireFields(_ expected: Set<String>, from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: FieldKey.self)
         guard Set(container.allKeys.map(\.stringValue)) == expected else {
-            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
-                debugDescription: "Cache metadata fields do not match the current format"))
+            throw DecodingError.dataCorrupted(
+                .init(
+                    codingPath: decoder.codingPath,
+                    debugDescription: "Cache metadata fields do not match the current format"))
         }
     }
 
@@ -131,14 +133,23 @@ package struct TraceCacheMetadata: Hashable, Codable, Sendable {
         // These nested records are also used outside cache metadata. Keep the
         // cache's fixed document boundary here instead of changing their other
         // consumers or accepting fields that a cache writer cannot preserve.
-        try Self.requireFields(["traceSHA256", "parserBinarySHA256", "upstreamRevision",
-            "schemaAdapterVersion", "indexSchemaVersion", "parserKey"],
+        try Self.requireFields(
+            [
+                "traceSHA256", "parserBinarySHA256", "upstreamRevision",
+                "schemaAdapterVersion", "indexSchemaVersion", "parserKey",
+            ],
             from: values.superDecoder(forKey: .cacheKey))
-        try Self.requireFields(["name", "reportedVersion", "binarySHA256", "upstreamRepository",
-            "upstreamRevision", "architecture", "adapterVersion", "buildRecipeVersion"],
+        try Self.requireFields(
+            [
+                "name", "reportedVersion", "binarySHA256", "upstreamRepository",
+                "upstreamRevision", "architecture", "adapterVersion", "buildRecipeVersion",
+            ],
             from: values.superDecoder(forKey: .parser))
-        try Self.requireFields(["schemaAdapterVersion", "schemaFingerprint", "indexVersion",
-            "upstreamDatabaseSHA256", "upstreamDatabaseByteCount"],
+        try Self.requireFields(
+            [
+                "schemaAdapterVersion", "schemaFingerprint", "indexVersion",
+                "upstreamDatabaseSHA256", "upstreamDatabaseByteCount",
+            ],
             from: values.superDecoder(forKey: .databasePreparation))
         formatVersion = try values.decode(Int.self, forKey: .formatVersion)
         cacheKey = try values.decode(TraceCacheKey.self, forKey: .cacheKey)
@@ -301,7 +312,8 @@ final class TraceSessionResourceOwner: @unchecked Sendable {
                 cleanupAttempt = nil
             }
         } catch {
-            let residual = (error as? OwnedDirectoryCleanupFailure)?.residual
+            let residual =
+                (error as? OwnedDirectoryCleanupFailure)?.residual
                 ?? attempt.directory
             lock.withLock {
                 guard cleanupAttempt?.id == attempt.id else { return }
@@ -879,8 +891,9 @@ enum TraceContentAddressedCache {
                     try Task.checkCancellation()
                     hooks.beforeReadyHandoff?(layout.entryURL, layout.leaseURL)
                     try Task.checkCancellation()
-                    guard regularFileIdentity(at: layout.databaseURL)
-                        == hit.databaseFileIdentity,
+                    guard
+                        regularFileIdentity(at: layout.databaseURL)
+                            == hit.databaseFileIdentity,
                         regularFileIdentity(at: layout.metadataURL)
                             == expectedMetadataIdentity
                     else { throw CacheIO.promotion }
@@ -1026,15 +1039,17 @@ enum TraceContentAddressedCache {
             let privateLayout = layout.withEntryURL(build.url)
             cancellationStage = .openingDatabase
             report(.openingDatabase)
-            guard try await validateEntry(
-                layout: privateLayout,
-                key: key,
-                parser: parserIdentity,
-                sourceByteCount: sourceSnapshot.byteCount,
-                sourceFormat: source.pathExtension.isEmpty ? nil : source.pathExtension,
-                performanceObserver: performanceObserver,
-                repositoryValidationHook: nil
-            ) != nil else {
+            guard
+                try await validateEntry(
+                    layout: privateLayout,
+                    key: key,
+                    parser: parserIdentity,
+                    sourceByteCount: sourceSnapshot.byteCount,
+                    sourceFormat: source.pathExtension.isEmpty ? nil : source.pathExtension,
+                    performanceObserver: performanceObserver,
+                    repositoryValidationHook: nil
+                ) != nil
+            else {
                 throw cacheCorrupt(reason: "privateValidationFailed")
             }
             try Task.checkCancellation()
@@ -1055,10 +1070,11 @@ enum TraceContentAddressedCache {
                     // non-suspending worker. Return ownership even if fsync or
                     // owner-marker cleanup fails so the caller can roll back.
                     try hooks.beforePromotionEvidenceCommit?(layout.entryURL)
-                    guard let current = ownedDirectoryLocation(
-                        for: build,
-                        descriptor: build.directoryHandle.descriptor
-                    ), current.url.standardizedFileURL == layout.entryURL.standardizedFileURL
+                    guard
+                        let current = ownedDirectoryLocation(
+                            for: build,
+                            descriptor: build.directoryHandle.descriptor
+                        ), current.url.standardizedFileURL == layout.entryURL.standardizedFileURL
                     else {
                         let relocated = ownedDirectoryLocation(
                             for: build,
@@ -1077,11 +1093,13 @@ enum TraceContentAddressedCache {
                         )
                     }
                     try updateOwnerEvidence(for: current, state: .ready)
-                    guard let committed = ownedDirectoryLocation(
-                        for: build,
-                        descriptor: build.directoryHandle.descriptor
-                    ), committed.url.standardizedFileURL
-                        == layout.entryURL.standardizedFileURL
+                    guard
+                        let committed = ownedDirectoryLocation(
+                            for: build,
+                            descriptor: build.directoryHandle.descriptor
+                        ),
+                        committed.url.standardizedFileURL
+                            == layout.entryURL.standardizedFileURL
                     else { throw CacheIO.promotion }
                     try hooks.afterPromotionFinalIdentityCheck?(layout.entryURL)
                     try synchronizeDirectory(at: layout.stagingRoot)
@@ -1110,15 +1128,17 @@ enum TraceContentAddressedCache {
             hooks.afterPromotion?(layout.entryURL)
             try Task.checkCancellation()
 
-            guard let opened = try await validateEntry(
-                layout: layout,
-                key: key,
-                parser: parserIdentity,
-                sourceByteCount: sourceSnapshot.byteCount,
-                sourceFormat: source.pathExtension.isEmpty ? nil : source.pathExtension,
-                performanceObserver: performanceObserver,
-                repositoryValidationHook: repositoryValidationHook
-            ) else {
+            guard
+                let opened = try await validateEntry(
+                    layout: layout,
+                    key: key,
+                    parser: parserIdentity,
+                    sourceByteCount: sourceSnapshot.byteCount,
+                    sourceFormat: source.pathExtension.isEmpty ? nil : source.pathExtension,
+                    performanceObserver: performanceObserver,
+                    repositoryValidationHook: repositoryValidationHook
+                )
+            else {
                 throw cacheCorrupt(reason: "promotedValidationFailed")
             }
             try Task.checkCancellation()
@@ -1179,7 +1199,8 @@ enum TraceContentAddressedCache {
                             initialProbeHook: hooks.rollbackInitialProbe
                         )
                     }
-                    entryOwnsIsolatedResidual = outcome == .isolatedOwned
+                    entryOwnsIsolatedResidual =
+                        outcome == .isolatedOwned
                         && buildDirectory?.device == promotedThisCall.device
                         && buildDirectory?.inode == promotedThisCall.inode
                 } catch {
@@ -1188,10 +1209,8 @@ enum TraceContentAddressedCache {
                 }
             }
             if let buildDirectory {
-                do { try hooks.beforePromotionBuildCleanup?(buildDirectory.url) }
-                catch { cleanupFailed = true }
-                if promotionCleanupFailed || entryCleanupFailed || entryOwnsIsolatedResidual
-                {
+                do { try hooks.beforePromotionBuildCleanup?(buildDirectory.url) } catch { cleanupFailed = true }
+                if promotionCleanupFailed || entryCleanupFailed || entryOwnsIsolatedResidual {
                     // Keep the original build and owner marker together when
                     // the unexpected direntry could not be isolated. An exact
                     // owned entry already moved to `.corrupt` is deliberately
@@ -1199,13 +1218,13 @@ enum TraceContentAddressedCache {
                     // cleanup failure.
                     if !entryOwnsIsolatedResidual { cleanupFailed = true }
                 } else {
-                    do { try await removeOwnedDirectory(buildDirectory, removalHook: nil) }
-                    catch { cleanupFailed = true }
+                    do { try await removeOwnedDirectory(buildDirectory, removalHook: nil) } catch {
+                        cleanupFailed = true
+                    }
                 }
             }
             if let sessionDirectory {
-                do { try await removeOwnedDirectory(sessionDirectory, removalHook: nil) }
-                catch { cleanupFailed = true }
+                do { try await removeOwnedDirectory(sessionDirectory, removalHook: nil) } catch { cleanupFailed = true }
             }
             _fixLifetime(keyLockForCleanup)
             leaseForCleanup = nil
@@ -1374,8 +1393,9 @@ enum TraceContentAddressedCache {
             )
         }
         let repositoryMetadata = try await validated.repository.metadata()
-        guard repositoryMetadata.schemaFingerprint
-            == validated.metadata.databasePreparation.schemaFingerprint
+        guard
+            repositoryMetadata.schemaFingerprint
+                == validated.metadata.databasePreparation.schemaFingerprint
         else {
             throw CacheIO.metadata
         }
@@ -1387,10 +1407,12 @@ enum TraceContentAddressedCache {
     private static func loadParserSidecar(
         for parsed: ParsedTrace
     ) throws -> TraceDatabaseMetadataSidecar {
-        guard let data = try readBoundedRegularFile(
-            at: parsed.metadataSidecarURL,
-            maximumByteCount: 4_096
-        ) else { throw CacheIO.metadata }
+        guard
+            let data = try readBoundedRegularFile(
+                at: parsed.metadataSidecarURL,
+                maximumByteCount: 4_096
+            )
+        else { throw CacheIO.metadata }
         let decoder = JSONDecoder()
         guard let sidecar = try? decoder.decode(TraceDatabaseMetadataSidecar.self, from: data),
             sidecar.formatVersion == 1,
@@ -1406,10 +1428,12 @@ enum TraceContentAddressedCache {
         metadata: TraceCacheMetadata,
         fileIdentity: TraceDatabaseFileIdentity
     ) {
-        guard let snapshot = try readBoundedRegularFileSnapshot(
-            at: url,
-            maximumByteCount: maximumMetadataByteCount
-        ) else { throw CacheIO.metadata }
+        guard
+            let snapshot = try readBoundedRegularFileSnapshot(
+                at: url,
+                maximumByteCount: maximumMetadataByteCount
+            )
+        else { throw CacheIO.metadata }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         do {
@@ -1573,7 +1597,8 @@ enum TraceContentAddressedCache {
         }
         let sourceFileSnapshot = TraceSourceFileSnapshot(sourceInfo)
         if snapshotDirectory == nil,
-            let cached = traceSourceHashCache.value(for: sourceFileSnapshot) {
+            let cached = traceSourceHashCache.value(for: sourceFileSnapshot)
+        {
             return TraceSourceSnapshot(
                 url: canonicalSource,
                 sha256: cached.sha256,
@@ -1822,12 +1847,14 @@ enum TraceContentAddressedCache {
                         beforeReplace: nil
                     )
                     try directoryBindingHook?(setup.2)
-                    guard let currentURL = exactDirectoryURL(
-                        preferred: setup.2,
-                        recoveryRoot: setup.4,
-                        device: handle.device,
-                        inode: handle.inode
-                    ) else { throw TraceStorageTransactionError.cleanup }
+                    guard
+                        let currentURL = exactDirectoryURL(
+                            preferred: setup.2,
+                            recoveryRoot: setup.4,
+                            device: handle.device,
+                            inode: handle.inode
+                        )
+                    else { throw TraceStorageTransactionError.cleanup }
                     lastKnownURL = currentURL
                     try writeOwnerEvidence(
                         root: setup.4,
@@ -1840,12 +1867,14 @@ enum TraceContentAddressedCache {
                     )
                     try identityReadyHook?(currentURL)
                     try handleCreationHook?(currentURL)
-                    guard let finalURL = exactDirectoryURL(
-                        preferred: currentURL,
-                        recoveryRoot: setup.4,
-                        device: handle.device,
-                        inode: handle.inode
-                    ) else { throw TraceStorageTransactionError.cleanup }
+                    guard
+                        let finalURL = exactDirectoryURL(
+                            preferred: currentURL,
+                            recoveryRoot: setup.4,
+                            device: handle.device,
+                            inode: handle.inode
+                        )
+                    else { throw TraceStorageTransactionError.cleanup }
                     lastKnownURL = finalURL
                     try writeOwnerEvidence(
                         root: setup.4,
@@ -1948,11 +1977,13 @@ enum TraceContentAddressedCache {
         {
             return preferred
         }
-        guard let enumerator = FileManager.default.enumerator(
-            at: recoveryRoot,
-            includingPropertiesForKeys: nil,
-            options: []
-        ) else { return nil }
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: recoveryRoot,
+                includingPropertiesForKeys: nil,
+                options: []
+            )
+        else { return nil }
         for _ in 0..<4_096 {
             guard let candidate = enumerator.nextObject() as? URL else { break }
             if case .directory(let observedDevice, let observedInode) =
@@ -1988,7 +2019,8 @@ enum TraceContentAddressedCache {
             var quarantineParent: URL?
             for _ in 0..<16 {
                 let parent = current.url.deletingLastPathComponent()
-                let candidate = parent.appending(path: ".arktrace-cleanup-\(UUID().uuidString)", directoryHint: .isDirectory)
+                let candidate = parent.appending(
+                    path: ".arktrace-cleanup-\(UUID().uuidString)", directoryHint: .isDirectory)
                 let result = current.url.path.withCString { sourcePath in
                     candidate.path.withCString { destinationPath in
                         unsafe Darwin.renameatx_np(
@@ -2041,7 +2073,7 @@ enum TraceContentAddressedCache {
 
             switch directoryProbe(at: quarantine) {
             case .directory(let device, let inode)
-                where device == directory.device && inode == directory.inode:
+            where device == directory.device && inode == directory.inode:
                 break
             case .directory, .nonDirectory:
                 let restored = quarantine.path.withCString { sourcePath in
@@ -2110,10 +2142,12 @@ enum TraceContentAddressedCache {
         state: TraceOwnerEvidenceState? = nil,
         beforeReplace: (@Sendable (URL) throws -> Void)? = nil
     ) throws {
-        guard let current = ownedDirectoryLocation(
-            for: directory,
-            descriptor: directory.directoryHandle.descriptor
-        ) else { throw CacheIO.cleanup }
+        guard
+            let current = ownedDirectoryLocation(
+                for: directory,
+                descriptor: directory.directoryHandle.descriptor
+            )
+        else { throw CacheIO.cleanup }
         try writeOwnerEvidence(
             root: current.recoveryRootURL,
             target: current.url,
@@ -2193,11 +2227,13 @@ enum TraceContentAddressedCache {
             Darwin.fsync(descriptor) == 0
         else { throw CacheIO.cleanup }
         try beforeReplace?(temporary)
-        guard temporary.path.withCString({ source in
-            evidenceURL.path.withCString { destination in
-                unsafe Darwin.rename(source, destination)
-            }
-        }) == 0 else { throw CacheIO.cleanup }
+        guard
+            temporary.path.withCString({ source in
+                evidenceURL.path.withCString { destination in
+                    unsafe Darwin.rename(source, destination)
+                }
+            }) == 0
+        else { throw CacheIO.cleanup }
         shouldUnlinkTemporary = false
         try synchronizeDirectory(at: parent)
     }
@@ -2270,10 +2306,11 @@ enum TraceContentAddressedCache {
         metadataURL: URL,
         metadataFileIdentity: TraceDatabaseFileIdentity
     ) -> Bool {
-        guard let current = ownedDirectoryLocation(
-            for: directory,
-            descriptor: directory.directoryHandle.descriptor
-        ),
+        guard
+            let current = ownedDirectoryLocation(
+                for: directory,
+                descriptor: directory.directoryHandle.descriptor
+            ),
             current.url.standardizedFileURL == expectedURL.standardizedFileURL,
             case .directory(let device, let inode) = directoryProbe(at: expectedURL),
             device == directory.device,
@@ -2449,8 +2486,7 @@ enum TraceContentAddressedCache {
     ) -> CachePromotionAttempt {
         var unresolved = ownershipUnresolved
         if let relocatedBuild {
-            do { try updateOwnerEvidence(for: relocatedBuild) }
-            catch { unresolved = true }
+            do { try updateOwnerEvidence(for: relocatedBuild) } catch { unresolved = true }
         }
         return .rejected(
             CachePromotionFailure(
@@ -2511,11 +2547,13 @@ enum TraceContentAddressedCache {
         // within the already-secured recovery root, with a hard item bound;
         // anything outside that namespace remains unresolved and keeps its
         // owner marker for later stale recovery.
-        guard let enumerator = FileManager.default.enumerator(
-            at: directory.recoveryRootURL,
-            includingPropertiesForKeys: nil,
-            options: []
-        ) else { return nil }
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: directory.recoveryRootURL,
+                includingPropertiesForKeys: nil,
+                options: []
+            )
+        else { return nil }
         for _ in 0..<4_096 {
             guard let candidate = enumerator.nextObject() as? URL else { break }
             if case .directory(let device, let inode) = directoryProbe(at: candidate),
@@ -2571,7 +2609,8 @@ enum TraceContentAddressedCache {
         case .directory, .nonDirectory:
             break
         }
-        let quarantine = layout.corruptRoot.appending(path: "\(layout.key.traceSHA256)-\(layout.key.parserKey)-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let quarantine = layout.corruptRoot.appending(
+            path: "\(layout.key.traceSHA256)-\(layout.key.parserKey)-\(UUID().uuidString)", directoryHint: .isDirectory)
         let result = layout.entryURL.path.withCString { entryPath in
             quarantine.path.withCString { quarantinePath in
                 unsafe Darwin.renameatx_np(
@@ -2595,8 +2634,7 @@ enum TraceContentAddressedCache {
         let canonicalRoot = cacheRoot.standardizedFileURL
         let corruptRoot = canonicalRoot.appending(path: ".corrupt", directoryHint: .isDirectory)
         _ = try secureDirectory(at: corruptRoot)
-        do { try initialProbeHook?(entry.url) }
-        catch { throw CacheIO.quarantine }
+        do { try initialProbeHook?(entry.url) } catch { throw CacheIO.quarantine }
         switch directoryProbe(at: entry.url) {
         case .absent:
             return .notOwned
@@ -2617,7 +2655,7 @@ enum TraceContentAddressedCache {
         let shouldRestore: Bool
         switch directoryProbe(at: quarantine) {
         case .directory(let device, let inode)
-            where device == entry.device && inode == entry.inode:
+        where device == entry.device && inode == entry.inode:
             shouldRestore = false
         case .directory, .nonDirectory:
             shouldRestore = true
@@ -2792,11 +2830,12 @@ public actor TraceCacheMaintenanceService {
         stagingDirectory: URL,
         maximumEntries: Int = 4_096
     ) throws {
-        maintenance = TraceCacheMaintenanceOperations(try TraceCacheMaintenance(
-            cacheDirectory: cacheDirectory,
-            stagingDirectory: stagingDirectory,
-            maximumEntries: maximumEntries
-        ))
+        maintenance = TraceCacheMaintenanceOperations(
+            try TraceCacheMaintenance(
+                cacheDirectory: cacheDirectory,
+                stagingDirectory: stagingDirectory,
+                maximumEntries: maximumEntries
+            ))
     }
 
     public func inventory() async throws -> TraceCacheInventory {
@@ -2991,15 +3030,19 @@ private extension TraceContentAddressedCache {
                     continue
                 }
                 let layout = try CacheLayout(root: root, key: key)
-                guard let keyLock = try TraceCacheFileLock.tryAcquireExisting(
-                    at: layout.lockURL
-                ) else {
+                guard
+                    let keyLock = try TraceCacheFileLock.tryAcquireExisting(
+                        at: layout.lockURL
+                    )
+                else {
                     active += 1
                     continue
                 }
-                guard let lease = try TraceCacheEntryLease.tryAcquireExclusiveExisting(
-                    at: layout.leaseURL
-                ) else {
+                guard
+                    let lease = try TraceCacheEntryLease.tryAcquireExclusiveExisting(
+                        at: layout.leaseURL
+                    )
+                else {
                     _fixLifetime(keyLock)
                     active += 1
                     continue
@@ -3048,17 +3091,21 @@ private extension TraceContentAddressedCache {
             }
             for record in records {
                 try Task.checkCancellation()
-                guard record.evidence.state == .session
-                    || record.evidence.state == .building
+                guard
+                    record.evidence.state == .session
+                        || record.evidence.state == .building
                 else { continue }
-                guard let ownerLock = try await detached({
-                    try TraceCacheFileLock.tryAcquireExisting(at: record.markerURL)
-                }) else { continue }
+                guard
+                    let ownerLock = try await detached({
+                        try TraceCacheFileLock.tryAcquireExisting(at: record.markerURL)
+                    })
+                else { continue }
                 let current = try await detached {
                     try rereadOwnerRecord(record)
                 }
-                guard current.evidence.state == .session
-                    || current.evidence.state == .building,
+                guard
+                    current.evidence.state == .session
+                        || current.evidence.state == .building,
                     let directory = try await detached({
                         try boundOwnedDirectory(from: current, ownerLock: ownerLock)
                     })
@@ -3177,17 +3224,20 @@ private extension TraceContentAddressedCache {
                 skipped += 1
                 continue
             }
-            guard let lease = try await detached({
-                try TraceCacheEntryLease.tryAcquireExclusiveExisting(at: layout.leaseURL)
-            }) else {
+            guard
+                let lease = try await detached({
+                    try TraceCacheEntryLease.tryAcquireExclusiveExisting(at: layout.leaseURL)
+                })
+            else {
                 _fixLifetime(keyLock)
                 skipped += 1
                 continue
             }
             let currentIdentity = await detachedDirectoryIdentity(at: entry.url)
-            let candidateRecords = readyRecordsByIdentity[
-                OwnerIdentityKey(device: entry.identity.device, inode: entry.identity.inode)
-            ] ?? []
+            let candidateRecords =
+                readyRecordsByIdentity[
+                    OwnerIdentityKey(device: entry.identity.device, inode: entry.identity.inode)
+                ] ?? []
             guard currentIdentity?.device == entry.identity.device,
                 currentIdentity?.inode == entry.identity.inode,
                 let ownerRecord = candidateRecords.first(where: {
@@ -3204,7 +3254,8 @@ private extension TraceContentAddressedCache {
                 continue
             }
             let currentRecord = try await detached { try rereadOwnerRecord(ownerRecord) }
-            guard currentRecord.evidence.state == .ready
+            guard
+                currentRecord.evidence.state == .ready
                     || currentRecord.evidence.state == .building,
                 currentRecord.evidence.device == entry.identity.device,
                 currentRecord.evidence.inode == entry.identity.inode,
@@ -3542,11 +3593,12 @@ private extension TraceContentAddressedCache {
     }
 
     static func isOwnerName(_ value: String) -> Bool {
-        !value.isEmpty && value.utf8.count <= 96 && value.utf8.allSatisfy {
-            ($0 >= UInt8(ascii: "a") && $0 <= UInt8(ascii: "z"))
-                || ($0 >= UInt8(ascii: "A") && $0 <= UInt8(ascii: "Z"))
-                || ($0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9"))
-                || $0 == UInt8(ascii: "-")
-        }
+        !value.isEmpty && value.utf8.count <= 96
+            && value.utf8.allSatisfy {
+                ($0 >= UInt8(ascii: "a") && $0 <= UInt8(ascii: "z"))
+                    || ($0 >= UInt8(ascii: "A") && $0 <= UInt8(ascii: "Z"))
+                    || ($0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9"))
+                    || $0 == UInt8(ascii: "-")
+            }
     }
 }

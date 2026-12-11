@@ -376,7 +376,8 @@ package enum TimelineInteraction {
         let anchor = min(max(range.startNs, anchorNs), range.endNs)
         let fraction = Double(anchor - range.startNs) / Double(range.durationNs)
         let offsetDouble = fraction * Double(newDuration)
-        let offset = offsetDouble >= Double(Int64.max)
+        let offset =
+            offsetDouble >= Double(Int64.max)
             ? Int64.max
             : max(0, Int64(offsetDouble.rounded(.down)))
         let rawStart: Int64

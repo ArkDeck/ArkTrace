@@ -139,10 +139,12 @@ final class TraceSummaryTests: XCTestCase {
         XCTAssertEqual(result.threadStateCount, 21)
         XCTAssertEqual(result.namedSliceCount, 34)
         XCTAssertEqual(result.counterSeriesCount, 2)
-        XCTAssertEqual(result.eventCountBySource, [
-            TraceEventSourceCount(source: "ftrace", count: 34),
-            TraceEventSourceCount(source: "trace", count: 55)
-        ])
+        XCTAssertEqual(
+            result.eventCountBySource,
+            [
+                TraceEventSourceCount(source: "ftrace", count: 34),
+                TraceEventSourceCount(source: "trace", count: 55),
+            ])
         XCTAssertEqual(result.schemaFingerprint, String(repeating: "d", count: 64))
         XCTAssertEqual(result.dataQuality.status, .warnings)
         XCTAssertEqual(result.truncatedSections, [.processCount, .threadStateCount])
@@ -281,9 +283,11 @@ final class TraceSummaryTests: XCTestCase {
         let result = try await TraceSummaryEngine(
             repository: RepositoryStub(metadata: typedMetadata, facts: typedFacts)
         ).summarize(try TraceSummaryRequest())
-        XCTAssertEqual(result.dataQuality.issues.map(\.category), [
-            .probeTruncated, .referentialIntegrity,
-        ])
+        XCTAssertEqual(
+            result.dataQuality.issues.map(\.category),
+            [
+                .probeTruncated, .referentialIntegrity,
+            ])
         XCTAssertFalse(result.dataQuality.issues.contains { $0.category == .unclassified })
     }
 

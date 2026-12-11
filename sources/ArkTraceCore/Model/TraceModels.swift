@@ -188,15 +188,19 @@ public struct TraceDataQuality: Hashable, Codable, Sendable {
     /// Category/scope/count remain the semantic facts; caller-supplied prose is
     /// discarded before admission, as at the existing machine boundary.
     public init(machineIssues: [TraceDataQualityIssue]) throws {
-        guard machineIssues.allSatisfy({ issue in
-            issue.category != .unclassified && (issue.scope.map { TraceDataQualityScope.machineAllowed.contains($0) } ?? true)
-                && (issue.count.map { $0 >= 0 } ?? true)
-        }) else {
+        guard
+            machineIssues.allSatisfy({ issue in
+                issue.category != .unclassified
+                    && (issue.scope.map { TraceDataQualityScope.machineAllowed.contains($0) } ?? true)
+                    && (issue.count.map { $0 >= 0 } ?? true)
+            })
+        else {
             throw ArkTraceError(code: .invalidArgument, stage: .request, message: "Machine quality evidence is invalid")
         }
-        self.init(preservingIssues: machineIssues.map {
-            TraceDataQualityIssue(category: $0.category, scope: $0.scope, count: $0.count)
-        })
+        self.init(
+            preservingIssues: machineIssues.map {
+                TraceDataQualityIssue(category: $0.category, scope: $0.scope, count: $0.count)
+            })
     }
 
     /// Stored structured evidence already has an order and multiplicity.
@@ -222,10 +226,11 @@ public struct TraceDataQuality: Hashable, Codable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let warnings = try container.decodeIfPresent([String].self, forKey: .warnings) ?? []
-        let issues = try container.decodeIfPresent(
-            [TraceDataQualityIssue].self,
-            forKey: .issues
-        ) ?? []
+        let issues =
+            try container.decodeIfPresent(
+                [TraceDataQualityIssue].self,
+                forKey: .issues
+            ) ?? []
         self.init(preservingIssues: issues, legacyWarnings: warnings)
     }
 

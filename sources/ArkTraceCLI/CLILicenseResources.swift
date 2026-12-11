@@ -131,11 +131,12 @@ package enum CLILicenseResources {
             }
         }
         for entry in buildTools {
-            guard Set(entry.keys) == [
-                "name", "repository", "revision", "artifactURL", "artifactSHA256",
-                "artifactByteCount", "licenseExpression", "licenseFile", "licenseSHA256",
-                "licenseByteCount", "usage",
-            ],
+            guard
+                Set(entry.keys) == [
+                    "name", "repository", "revision", "artifactURL", "artifactSHA256",
+                    "artifactByteCount", "licenseExpression", "licenseFile", "licenseSHA256",
+                    "licenseByteCount", "usage",
+                ],
                 let name = boundedString(entry["name"], maximumBytes: 128),
                 let expression = boundedString(entry["licenseExpression"], maximumBytes: 256),
                 let path = safeLicensePath(entry["licenseFile"]),
@@ -148,18 +149,21 @@ package enum CLILicenseResources {
             Set(records.map(\.path)).count == records.count
         else { throw unavailable() }
 
-        let expectedNames = Set(records.map {
-            String($0.path.dropFirst("LICENSES/".count))
-        })
-        guard let directoryEntries = try? FileManager.default.contentsOfDirectory(
-            at: root,
-            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
-            options: []
-        ), directoryEntries.count == expectedNames.count,
+        let expectedNames = Set(
+            records.map {
+                String($0.path.dropFirst("LICENSES/".count))
+            })
+        guard
+            let directoryEntries = try? FileManager.default.contentsOfDirectory(
+                at: root,
+                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+                options: []
+            ), directoryEntries.count == expectedNames.count,
             Set(directoryEntries.map(\.lastPathComponent)) == expectedNames,
             directoryEntries.allSatisfy({ entry in
-                guard entry.deletingLastPathComponent().resolvingSymlinksInPath()
-                    .standardizedFileURL.path == root.path,
+                guard
+                    entry.deletingLastPathComponent().resolvingSymlinksInPath()
+                        .standardizedFileURL.path == root.path,
                     let values = try? entry.resourceValues(forKeys: [
                         .isRegularFileKey, .isSymbolicLinkKey,
                     ])
@@ -172,7 +176,8 @@ package enum CLILicenseResources {
             let fileName = String(record.path.dropFirst("LICENSES/".count))
             let candidate = root.appending(path: fileName, directoryHint: .notDirectory)
                 .standardizedFileURL
-            guard candidate.deletingLastPathComponent().resolvingSymlinksInPath()
+            guard
+                candidate.deletingLastPathComponent().resolvingSymlinksInPath()
                     .standardizedFileURL.path == root.path,
                 record.bytes <= 128 * 1_024
             else { throw unavailable() }

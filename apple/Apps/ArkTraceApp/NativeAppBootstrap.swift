@@ -36,7 +36,10 @@ final class NativeAppBootstrap {
                 let controller = TraceDocumentController(configuration: configuration)
                 self.controller = controller
                 phase = .ready
-                if let pendingURL { self.pendingURL = nil; controller.open(pendingURL) }
+                if let pendingURL {
+                    self.pendingURL = nil
+                    controller.open(pendingURL)
+                }
             } catch {
                 guard !shutdownRequested else { return }
                 failure = Self.presentation(error, stage: .preparing)
@@ -54,8 +57,12 @@ final class NativeAppBootstrap {
 
     func open(_ url: URL) {
         guard !shutdownRequested else { return }
-        if let controller, phase == .ready { controller.open(url) }
-        else { pendingURL = url.standardizedFileURL; start() }
+        if let controller, phase == .ready {
+            controller.open(url)
+        } else {
+            pendingURL = url.standardizedFileURL
+            start()
+        }
     }
 
     /// An App-wide barrier, separate from closing an individual document or
@@ -88,8 +95,11 @@ final class NativeAppBootstrap {
     }
 
     private static func presentation(_ error: any Error, stage: ArkTraceError.Stage) -> TraceAppErrorPresentation {
-        TraceAppErrorPresentation(error: error as? ArkTraceError ?? ArkTraceError(
-            code: .internalError, stage: stage, message: "ArkTrace could not complete the operation", retryable: true))
+        TraceAppErrorPresentation(
+            error: error as? ArkTraceError
+                ?? ArkTraceError(
+                    code: .internalError, stage: stage, message: "ArkTrace could not complete the operation",
+                    retryable: true))
     }
 }
 
@@ -99,7 +109,9 @@ struct NativeAppStartupView: View {
     var body: some View {
         if let failure = bootstrap.failure {
             ContentUnavailableView {
-                Label(LocalizedStringKey(bootstrap.shutdownRequested ? "app.shutdown.failure" : "app.startup.failure"), systemImage: "exclamationmark.triangle")
+                Label(
+                    LocalizedStringKey(bootstrap.shutdownRequested ? "app.shutdown.failure" : "app.startup.failure"),
+                    systemImage: "exclamationmark.triangle")
             } description: {
                 Text(failure.reason)
             } actions: {

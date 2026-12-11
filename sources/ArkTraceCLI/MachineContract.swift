@@ -69,13 +69,19 @@ package indirect enum CLIJSONValue: Hashable, Codable, Sendable {
 
     package init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
-        if container.decodeNil() { self = .null }
-        else if let value = try? container.decode(Bool.self) { self = .bool(value) }
-        else if let value = try? container.decode(Int64.self) { self = .int64(value) }
-        else if let value = try? container.decode(Double.self) { self = .double(value) }
-        else if let value = try? container.decode(String.self) { self = .string(value) }
-        else if let value = try? container.decode([CLIJSONValue].self) { self = .array(value) }
-        else if let value = try? container.decode([String: CLIJSONValue].self) {
+        if container.decodeNil() {
+            self = .null
+        } else if let value = try? container.decode(Bool.self) {
+            self = .bool(value)
+        } else if let value = try? container.decode(Int64.self) {
+            self = .int64(value)
+        } else if let value = try? container.decode(Double.self) {
+            self = .double(value)
+        } else if let value = try? container.decode(String.self) {
+            self = .string(value)
+        } else if let value = try? container.decode([CLIJSONValue].self) {
+            self = .array(value)
+        } else if let value = try? container.decode([String: CLIJSONValue].self) {
             self = .object(value)
         } else {
             throw DecodingError.dataCorruptedError(
@@ -283,19 +289,21 @@ package struct CLIMachineRequest: Hashable, Codable, Sendable {
             "doctor", "inspect", "summary", "processes", "threads", "licenses",
             "query", "context", "analyze",
         ]
-        let command = CLIArgumentParser.boundedPresentationArguments(arguments).first(where: {
-            CLIArgumentParser.isWithinArgumentByteBudget($0) && names.contains($0)
-        }) ?? "unknown"
+        let command =
+            CLIArgumentParser.boundedPresentationArguments(arguments).first(where: {
+                CLIArgumentParser.isWithinArgumentByteBudget($0) && names.contains($0)
+            }) ?? "unknown"
         return CLIMachineRequest(validatedCommand: command)
     }
 
     private static func isSafeIdentifier(_ value: String) -> Bool {
-        !value.isEmpty && value.utf8.allSatisfy {
-            ($0 >= UInt8(ascii: "a") && $0 <= UInt8(ascii: "z"))
-                || ($0 >= UInt8(ascii: "A") && $0 <= UInt8(ascii: "Z"))
-                || ($0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9"))
-                || $0 == UInt8(ascii: "_") || $0 == UInt8(ascii: "-")
-        }
+        !value.isEmpty
+            && value.utf8.allSatisfy {
+                ($0 >= UInt8(ascii: "a") && $0 <= UInt8(ascii: "z"))
+                    || ($0 >= UInt8(ascii: "A") && $0 <= UInt8(ascii: "Z"))
+                    || ($0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9"))
+                    || $0 == UInt8(ascii: "_") || $0 == UInt8(ascii: "-")
+            }
     }
 }
 
@@ -468,12 +476,13 @@ package struct CLIMachineDataQualityWarning: Hashable, Codable, Sendable {
     package func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(category, forKey: .category)
-        if let scope { try container.encode(scope, forKey: .scope) }
-        else { try container.encodeNil(forKey: .scope) }
-        if let count { try container.encode(count, forKey: .count) }
-        else { try container.encodeNil(forKey: .count) }
-        if let message { try container.encode(message, forKey: .message) }
-        else { try container.encodeNil(forKey: .message) }
+        if let scope { try container.encode(scope, forKey: .scope) } else { try container.encodeNil(forKey: .scope) }
+        if let count { try container.encode(count, forKey: .count) } else { try container.encodeNil(forKey: .count) }
+        if let message {
+            try container.encode(message, forKey: .message)
+        } else {
+            try container.encodeNil(forKey: .message)
+        }
     }
 }
 
@@ -1212,10 +1221,11 @@ package struct CLIMachineCommandPayload: Sendable {
         selfTest: Bool,
         checks: BoundedPage<CLIMachineDoctorCheck>
     ) throws -> CLIMachineCommandPayload {
-        CLIMachineCommandPayload(storage: .doctor(
-            try CLIMachineDoctorResult(selfTest: selfTest, checks: checks.items),
-            truncated: checks.truncated
-        ))
+        CLIMachineCommandPayload(
+            storage: .doctor(
+                try CLIMachineDoctorResult(selfTest: selfTest, checks: checks.items),
+                truncated: checks.truncated
+            ))
     }
 
     static func inspect(
@@ -1227,14 +1237,15 @@ package struct CLIMachineCommandPayload: Sendable {
     static func inspect(
         snapshot: CLIMachineTraceSnapshot
     ) throws -> CLIMachineCommandPayload {
-        return CLIMachineCommandPayload(storage: .inspect(
-            snapshot,
-            try CLIMachineInspectResult(
-                cacheHit: snapshot.cacheHit,
-                capabilities: snapshot.metadata.capabilities,
-                indexSchemaVersion: snapshot.preparation.indexVersion
-            )
-        ))
+        return CLIMachineCommandPayload(
+            storage: .inspect(
+                snapshot,
+                try CLIMachineInspectResult(
+                    cacheHit: snapshot.cacheHit,
+                    capabilities: snapshot.metadata.capabilities,
+                    indexSchemaVersion: snapshot.preparation.indexVersion
+                )
+            ))
     }
 
     static func summary(
@@ -1372,11 +1383,13 @@ package struct CLIMachineCommandPayload: Sendable {
             (context.truncation.counters, counters),
             (context.truncation.summary, 1),
         ]
-        guard values.allSatisfy({ status, actual in
-            status.returnedCount == actual
-                && status.returnedCount >= 0
-                && (status.matchedCount == nil || status.matchedCount! >= actual)
-        }) else {
+        guard
+            values.allSatisfy({ status, actual in
+                status.returnedCount == actual
+                    && status.returnedCount >= 0
+                    && (status.matchedCount == nil || status.matchedCount! >= actual)
+            })
+        else {
             throw CLIMachineValueValidation.contractFailure(
                 reason: "contextSectionStatusMismatch"
             )
@@ -1418,11 +1431,13 @@ package struct CLIMachineCommandPayload: Sendable {
             ),
             (analysis.sections.hotIntervals, analysis.hotIntervals.count),
         ]
-        guard values.allSatisfy({ status, actual in
-            status.returnedCount == actual
-                && status.returnedCount >= 0
-                && (status.matchedCount == nil || status.matchedCount! >= actual)
-        }) else {
+        guard
+            values.allSatisfy({ status, actual in
+                status.returnedCount == actual
+                    && status.returnedCount >= 0
+                    && (status.matchedCount == nil || status.matchedCount! >= actual)
+            })
+        else {
             throw CLIMachineValueValidation.contractFailure(
                 reason: "analysisSectionStatusMismatch"
             )
@@ -1499,13 +1514,15 @@ package struct CLIMachineCommandPayload: Sendable {
             )
         case (.summary(let snapshot, let summary), .summary(_, let requestedRange)):
             let metadata = snapshot.metadata
-            let expectedRange = try requestedRange
+            let expectedRange =
+                try requestedRange
                 ?? TraceTimeRange.query(startNs: 0, endNs: metadata.durationNs)
             guard summary.range == expectedRange else {
                 throw CLIMachineValueValidation.contractFailure(reason: "requestPayloadMismatch")
             }
-            guard (summary.eventCountBySource?.count ?? 0)
-                <= invocation.options.limits.maxEvents
+            guard
+                (summary.eventCountBySource?.count ?? 0)
+                    <= invocation.options.limits.maxEvents
             else { throw CLIMachineValueValidation.limitFailure() }
             try validateSummaryCounts(
                 summary,
@@ -1522,8 +1539,10 @@ package struct CLIMachineCommandPayload: Sendable {
                 quality: summary.dataQuality,
                 truncationSections: summary.truncatedSections.map(\.rawValue)
             )
-        case (.processes(let snapshot, let page),
-              .processes(_, let pid, let name, let requestedLimit)):
+        case (
+            .processes(let snapshot, let page),
+            .processes(_, let pid, let name, let requestedLimit)
+        ):
             let metadata = snapshot.metadata
             try validateItemCount(
                 page.items.count,
@@ -1531,9 +1550,11 @@ package struct CLIMachineCommandPayload: Sendable {
                 globalLimit: invocation.options.limits.maxRows,
                 truncated: page.truncated
             )
-            guard page.items.allSatisfy({
-                (pid == nil || $0.pid == pid) && (name == nil || $0.name == name)
-            }) else {
+            guard
+                page.items.allSatisfy({
+                    (pid == nil || $0.pid == pid) && (name == nil || $0.name == name)
+                })
+            else {
                 throw CLIMachineValueValidation.contractFailure(reason: "requestPayloadMismatch")
             }
             return try traceEnvelope(
@@ -1549,11 +1570,13 @@ package struct CLIMachineCommandPayload: Sendable {
                 ),
                 truncationSections: page.truncated ? ["processes"] : []
             )
-        case (.threads(let snapshot, let page),
-              .threads(
+        case (
+            .threads(let snapshot, let page),
+            .threads(
                 _, let processKey, let pid, let threadKey, let tid, let name,
                 let requestedLimit
-              )):
+            )
+        ):
             let metadata = snapshot.metadata
             try validateItemCount(
                 page.items.count,
@@ -1561,13 +1584,15 @@ package struct CLIMachineCommandPayload: Sendable {
                 globalLimit: invocation.options.limits.maxRows,
                 truncated: page.truncated
             )
-            guard page.items.allSatisfy({
-                (processKey == nil || $0.processKey?.ipid == processKey)
-                    && (pid == nil || $0.pid == pid)
-                    && (threadKey == nil || $0.key.itid == threadKey)
-                    && (tid == nil || $0.tid == tid)
-                    && (name == nil || $0.name == name)
-            }) else {
+            guard
+                page.items.allSatisfy({
+                    (processKey == nil || $0.processKey?.ipid == processKey)
+                        && (pid == nil || $0.pid == pid)
+                        && (threadKey == nil || $0.key.itid == threadKey)
+                        && (tid == nil || $0.tid == tid)
+                        && (name == nil || $0.name == name)
+                })
+            else {
                 throw CLIMachineValueValidation.contractFailure(reason: "requestPayloadMismatch")
             }
             return try traceEnvelope(
@@ -1638,9 +1663,12 @@ package struct CLIMachineCommandPayload: Sendable {
                 quality: context.dataQuality,
                 truncationSections: sections
             )
-        case (.analyze(let snapshot, let kind, let analysis),
-              .analyze(_, let options)):
-            let expectedRange = try options.range
+        case (
+            .analyze(let snapshot, let kind, let analysis),
+            .analyze(_, let options)
+        ):
+            let expectedRange =
+                try options.range
                 ?? TraceTimeRange.query(
                     startNs: 0, endNs: snapshot.metadata.durationNs
                 )
@@ -1930,7 +1958,8 @@ package struct CLIMachineCommandPayload: Sendable {
         case .summary(let snapshot, let summary):
             try addMetadata(snapshot.metadata)
             try addString(snapshot.preparation.schemaAdapterVersion)
-            for issue in summary.dataQuality.issues where
+            for issue in summary.dataQuality.issues
+            where
                 !snapshot.metadata.dataQuality.issues.contains(issue)
             {
                 try add(2)
@@ -2135,15 +2164,17 @@ package struct CLIMachineSuccessEnvelope<Result: Encodable & Sendable>: Encodabl
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(schemaVersion, forKey: .schemaVersion)
         try container.encode(tool, forKey: .tool)
-        if let trace { try container.encode(trace, forKey: .trace) }
-        else { try container.encodeNil(forKey: .trace) }
+        if let trace { try container.encode(trace, forKey: .trace) } else { try container.encodeNil(forKey: .trace) }
         try container.encode(request, forKey: .request)
         try container.encode(limits, forKey: .limits)
         try container.encode(result, forKey: .result)
         try container.encode(dataQuality, forKey: .dataQuality)
         try container.encode(truncation, forKey: .truncation)
-        if let provenance { try container.encode(provenance, forKey: .provenance) }
-        else { try container.encodeNil(forKey: .provenance) }
+        if let provenance {
+            try container.encode(provenance, forKey: .provenance)
+        } else {
+            try container.encodeNil(forKey: .provenance)
+        }
     }
 }
 
@@ -2160,14 +2191,15 @@ package struct CLIMachineError: Hashable, Codable, Sendable {
         message = Self.canonicalMessage(for: error.code)
         retryable = error.retryable
         stage = error.stage
-        details = Dictionary(uniqueKeysWithValues: error.details.keys.sorted().prefix(16).compactMap {
-            key -> (String, CLIJSONValue)? in
-            guard Self.allowedDetailKeys(for: error.code).contains(key),
-                let value = error.details[key],
-                Self.safeDetailValue(value, key: key)
-            else { return nil }
-            return (key, .string(value))
-        })
+        details = Dictionary(
+            uniqueKeysWithValues: error.details.keys.sorted().prefix(16).compactMap {
+                key -> (String, CLIJSONValue)? in
+                guard Self.allowedDetailKeys(for: error.code).contains(key),
+                    let value = error.details[key],
+                    Self.safeDetailValue(value, key: key)
+                else { return nil }
+                return (key, .string(value))
+            })
     }
 
     private static func canonicalMessage(for code: ArkTraceError.Code) -> String {
@@ -2216,7 +2248,7 @@ package struct CLIMachineError: Hashable, Codable, Sendable {
         case .outputLimitExceeded:
             ["maximumBytes", "requiredBytes"]
         case .traceFileNotFound, .traceFileUnreadable, .traceFormatUnsupported,
-             .traceStreamerUnavailable, .analysisUnsupported, .cancelled:
+            .traceStreamerUnavailable, .analysisUnsupported, .cancelled:
             []
         }
     }

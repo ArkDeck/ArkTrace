@@ -45,7 +45,8 @@ final class HistoricalBugPropertyTests: XCTestCase {
                     minimal = smaller
                     steps += 1
                 }
-                XCTFail("Property '\(name)' failed on trial \(trial) (seed=\(seed)): \(minimal)", file: file, line: line)
+                XCTFail(
+                    "Property '\(name)' failed on trial \(trial) (seed=\(seed)): \(minimal)", file: file, line: line)
                 return
             }
         }
@@ -115,7 +116,7 @@ final class HistoricalBugPropertyTests: XCTestCase {
     func testPropertyProgressScannerEnforcesExactResidualLimitBoundary() {
         struct Sample {
             let wholeMB: Int
-            let overflowBytes: Int // -16...16 relative to residualLimit
+            let overflowBytes: Int  // -16...16 relative to residualLimit
         }
 
         assertProperty(

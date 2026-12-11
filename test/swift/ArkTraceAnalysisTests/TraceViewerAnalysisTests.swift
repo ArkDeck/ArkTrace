@@ -159,14 +159,14 @@ final class TraceViewerAnalysisTests: XCTestCase {
                 TraceProcess(
                     key: ProcessKey(ipid: 2), pid: 42, name: "worker 42",
                     startNs: 0, endNs: 900, threadCount: 1
-                ),
+                )
             ],
             threads: [
                 TraceThread(
                     key: ThreadKey(itid: 3), processKey: ProcessKey(ipid: 2),
                     tid: 42, pid: 42, name: "io-42", processName: "worker 42",
                     startNs: 10, endNs: 800, isMainThread: false
-                ),
+                )
             ],
             slices: [
                 TraceSlice(
@@ -175,7 +175,7 @@ final class TraceViewerAnalysisTests: XCTestCase {
                     threadKey: ThreadKey(itid: 3), processKey: ProcessKey(ipid: 2),
                     name: "decode 42", category: "work", depth: 0,
                     parentEventKey: nil, isAsync: false, isOpenEnded: false
-                ),
+                )
             ]
         )
         let result = try await TraceViewerSearchEngine(repository: repository).search(
@@ -196,7 +196,8 @@ final class TraceViewerAnalysisTests: XCTestCase {
 
     func testSearchOrdersMissingIdentityBeforeTheValidMinimumIdentity() async throws {
         func slice(_ id: Int64, process: ProcessKey?, thread: ThreadKey?) throws -> TraceSlice {
-            TraceSlice(key: EventKey(table: .callstack, rowID: id),
+            TraceSlice(
+                key: EventKey(table: .callstack, rowID: id),
                 range: try TraceTimeRange(startNs: 100, endNs: 101),
                 threadKey: thread, processKey: process, name: "collision",
                 category: nil, depth: nil, parentEventKey: nil,
@@ -224,14 +225,14 @@ final class TraceViewerAnalysisTests: XCTestCase {
                 TraceProcess(
                     key: ProcessKey(ipid: 2), pid: 42, name: "worker 42",
                     startNs: 0, endNs: 900, threadCount: 1
-                ),
+                )
             ],
             threads: [
                 TraceThread(
                     key: ThreadKey(itid: 3), processKey: ProcessKey(ipid: 2),
                     tid: 42, pid: 42, name: "io-42", processName: "worker 42",
                     startNs: 10, endNs: 800, isMainThread: false
-                ),
+                )
             ],
             slices: [
                 TraceSlice(
@@ -240,7 +241,7 @@ final class TraceViewerAnalysisTests: XCTestCase {
                     threadKey: ThreadKey(itid: 3), processKey: ProcessKey(ipid: 2),
                     name: "decode 42", category: "work", depth: 0,
                     parentEventKey: nil, isAsync: false, isOpenEnded: false
-                ),
+                )
             ]
         )
         let engine = TraceViewerSearchEngine(repository: repository)

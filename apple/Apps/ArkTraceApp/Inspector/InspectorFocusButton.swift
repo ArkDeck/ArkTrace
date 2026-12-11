@@ -92,8 +92,8 @@ struct InspectorFocusButton: NSViewRepresentable {
                 return
             }
             guard isEnabled, !isHiddenOrHasHiddenAncestor, !event.isARepeat,
-                  unsafe window?.firstResponder === self,
-                  event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+                unsafe window?.firstResponder === self,
+                event.modifierFlags.intersection([.command, .control, .option]).isEmpty
             else { return }
             performClick(nil)
         }
@@ -130,8 +130,10 @@ struct InspectorFocusButton: NSViewRepresentable {
             let generation: UInt64
             let context: FocusContext?
 
-            init(button: NativeButton, window: NSWindow, requestID: UInt64,
-                 generation: UInt64, context: FocusContext?) {
+            init(
+                button: NativeButton, window: NSWindow, requestID: UInt64,
+                generation: UInt64, context: FocusContext?
+            ) {
                 self.button = button
                 self.window = window
                 self.requestID = requestID
@@ -141,8 +143,9 @@ struct InspectorFocusButton: NSViewRepresentable {
         }
 
         func scheduleFocus(on button: NativeButton, in window: NSWindow, requestID: UInt64) {
-            pendingFocus = PendingFocus(button: button, window: window, requestID: requestID,
-                                        generation: focusGeneration, context: focusContext)
+            pendingFocus = PendingFocus(
+                button: button, window: window, requestID: requestID,
+                generation: focusGeneration, context: focusContext)
             // Coalesce updates into one weak, non-suspending main-queue job.
             // Invalidation drops the intent; detachment cannot keep a view alive.
             guard !focusScheduled else { return }
@@ -153,13 +156,13 @@ struct InspectorFocusButton: NSViewRepresentable {
                 let intent = self.pendingFocus
                 self.pendingFocus = nil
                 guard let intent, let button = intent.button, let window = intent.window,
-                      unsafe button.window === window,
-                      window.isVisible, window.isKeyWindow, window.attachedSheet == nil,
-                      button.isEnabled, !button.isHiddenOrHasHiddenAncestor,
-                      self.focusGeneration == intent.generation,
-                      self.focusContext == intent.context,
-                      self.isFocusContextCurrent(intent.context),
-                      self.lastFocusRequestID == intent.requestID
+                    unsafe button.window === window,
+                    window.isVisible, window.isKeyWindow, window.attachedSheet == nil,
+                    button.isEnabled, !button.isHiddenOrHasHiddenAncestor,
+                    self.focusGeneration == intent.generation,
+                    self.focusContext == intent.context,
+                    self.isFocusContextCurrent(intent.context),
+                    self.lastFocusRequestID == intent.requestID
                 else { return }
                 guard window.makeFirstResponder(button) else { return }
                 self.onFocusRequestConsumed(intent.requestID)

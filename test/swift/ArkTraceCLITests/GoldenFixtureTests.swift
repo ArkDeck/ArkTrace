@@ -1,9 +1,10 @@
-@testable import ArkTraceAnalysis
-@testable import ArkTraceCLI
 import ArkTraceCLIResourceFixtures
 import ArkTraceCore
 import Foundation
 import XCTest
+
+@testable import ArkTraceAnalysis
+@testable import ArkTraceCLI
 
 final class GoldenFixtureTests: XCTestCase {
     func testMachineJSONMatchesCommittedGoldenBytes() async throws {
@@ -37,11 +38,13 @@ final class GoldenFixtureTests: XCTestCase {
                     options: .atomic
                 )
             }
-            guard let resourceURL = Bundle.module.url(
-                forResource: fixture.name,
-                withExtension: "json",
-                subdirectory: "Fixtures/MachineJSON"
-            ) else {
+            guard
+                let resourceURL = Bundle.module.url(
+                    forResource: fixture.name,
+                    withExtension: "json",
+                    subdirectory: "Fixtures/MachineJSON"
+                )
+            else {
                 XCTFail("Missing committed golden \(fixture.name).json:\n\(String(decoding: actual, as: UTF8.self))")
                 continue
             }
@@ -58,37 +61,43 @@ final class GoldenFixtureTests: XCTestCase {
     private func goldenCases() throws -> [GoldenCase] {
         var fixtures: [GoldenCase] = []
         for command in ["doctor", "inspect", "summary", "processes", "threads"] {
-            let arguments = command == "doctor"
+            let arguments =
+                command == "doctor"
                 ? ["--json", command]
                 : ["--json", command, "trace"]
             for scenario in ["success", "empty", "truncated"] {
-                let scenarioArguments = scenario == "truncated"
-                    && ["processes", "threads"].contains(command)
+                let scenarioArguments =
+                    scenario == "truncated"
+                        && ["processes", "threads"].contains(command)
                     ? ["--json", command, "trace", "--limit", "1"]
                     : scenario == "truncated" && command == "doctor"
                         ? ["--json", "--max-rows", "1", "doctor"]
                         : arguments
-                fixtures.append(GoldenCase(
-                    name: "\(command)-\(scenario)",
-                    arguments: scenarioArguments,
-                    expectedStatus: 0,
-                    executor: GoldenExecutor(payload: try goldenPayload(
-                        command: command,
-                        scenario: scenario
+                fixtures.append(
+                    GoldenCase(
+                        name: "\(command)-\(scenario)",
+                        arguments: scenarioArguments,
+                        expectedStatus: 0,
+                        executor: GoldenExecutor(
+                            payload: try goldenPayload(
+                                command: command,
+                                scenario: scenario
+                            ))
                     ))
-                ))
             }
-            fixtures.append(GoldenCase(
-                name: "\(command)-error",
-                arguments: arguments,
-                expectedStatus: 6,
-                executor: GoldenErrorExecutor(error: ArkTraceError(
-                    code: .queryFailed,
-                    stage: .querying,
-                    message: "fixture-only caller text",
-                    retryable: false
+            fixtures.append(
+                GoldenCase(
+                    name: "\(command)-error",
+                    arguments: arguments,
+                    expectedStatus: 6,
+                    executor: GoldenErrorExecutor(
+                        error: ArkTraceError(
+                            code: .queryFailed,
+                            stage: .querying,
+                            message: "fixture-only caller text",
+                            retryable: false
+                        ))
                 ))
-            ))
         }
         for command in ["query", "context", "analyze"] {
             let arguments: [String]
@@ -110,43 +119,51 @@ final class GoldenFixtureTests: XCTestCase {
                 ]
             }
             for scenario in ["success", "empty", "truncated"] {
-                fixtures.append(GoldenCase(
-                    name: "\(command)-\(scenario)",
-                    arguments: arguments,
-                    expectedStatus: 0,
-                    executor: GoldenExecutor(payload: try goldenPayload(
-                        command: command, scenario: scenario
+                fixtures.append(
+                    GoldenCase(
+                        name: "\(command)-\(scenario)",
+                        arguments: arguments,
+                        expectedStatus: 0,
+                        executor: GoldenExecutor(
+                            payload: try goldenPayload(
+                                command: command, scenario: scenario
+                            ))
                     ))
-                ))
             }
-            fixtures.append(GoldenCase(
-                name: "\(command)-error",
-                arguments: arguments,
-                expectedStatus: 6,
-                executor: GoldenErrorExecutor(error: ArkTraceError(
-                    code: command == "query" ? .queryFailed : .analysisUnsupported,
-                    stage: command == "query" ? .querying : .analyzing,
-                    message: "fixture-only caller text",
-                    retryable: false
+            fixtures.append(
+                GoldenCase(
+                    name: "\(command)-error",
+                    arguments: arguments,
+                    expectedStatus: 6,
+                    executor: GoldenErrorExecutor(
+                        error: ArkTraceError(
+                            code: command == "query" ? .queryFailed : .analysisUnsupported,
+                            stage: command == "query" ? .querying : .analyzing,
+                            message: "fixture-only caller text",
+                            retryable: false
+                        ))
                 ))
-            ))
         }
-        fixtures.append(GoldenCase(
-            name: "licenses-success",
-            arguments: ["--json", "licenses"],
-            expectedStatus: 0,
-            executor: GoldenExecutor(payload: try goldenPayload(
-                command: "doctor", scenario: "success"
+        fixtures.append(
+            GoldenCase(
+                name: "licenses-success",
+                arguments: ["--json", "licenses"],
+                expectedStatus: 0,
+                executor: GoldenExecutor(
+                    payload: try goldenPayload(
+                        command: "doctor", scenario: "success"
+                    ))
             ))
-        ))
-        fixtures.append(GoldenCase(
-            name: "licenses-error",
-            arguments: ["--json", "--max-output-bytes", "1024", "licenses"],
-            expectedStatus: 7,
-            executor: GoldenExecutor(payload: try goldenPayload(
-                command: "doctor", scenario: "success"
+        fixtures.append(
+            GoldenCase(
+                name: "licenses-error",
+                arguments: ["--json", "--max-output-bytes", "1024", "licenses"],
+                expectedStatus: 7,
+                executor: GoldenExecutor(
+                    payload: try goldenPayload(
+                        command: "doctor", scenario: "success"
+                    ))
             ))
-        ))
         return fixtures
     }
 
@@ -192,20 +209,24 @@ private func goldenPayload(
         return try .doctor(
             selfTest: false,
             checks: BoundedPage(
-                items: hasItem ? [try CLIMachineDoctorCheck(
-                    code: truncated ? "tool" : "sqlite",
-                    name: truncated ? "ArkTrace tool" : "SQLite",
-                    status: .ok
-                )] : [],
+                items: hasItem
+                    ? [
+                        try CLIMachineDoctorCheck(
+                            code: truncated ? "tool" : "sqlite",
+                            name: truncated ? "ArkTrace tool" : "SQLite",
+                            status: .ok
+                        )
+                    ] : [],
                 truncated: truncated
             )
         )
     case "inspect":
         let metadata = goldenMetadata(
             capabilities: scenario == "empty" ? goldenEmptyCapabilities : goldenCapabilities,
-            quality: truncated ? TraceDataQuality(issues: [
-                TraceDataQualityIssue(category: .probeTruncated, scope: "thread.start_ts"),
-            ]) : TraceDataQuality()
+            quality: truncated
+                ? TraceDataQuality(issues: [
+                    TraceDataQualityIssue(category: .probeTruncated, scope: "thread.start_ts")
+                ]) : TraceDataQuality()
         )
         return try .inspect(
             metadata: metadata,
@@ -241,14 +262,17 @@ private func goldenPayload(
             metadata: goldenMetadata(),
             preparation: goldenPreparation(),
             page: BoundedPage(
-                items: hasItem ? [TraceProcess(
-                    key: ProcessKey(ipid: 101),
-                    pid: 42,
-                    name: "worker",
-                    startNs: nil,
-                    endNs: 1_000,
-                    threadCount: 1
-                )] : [],
+                items: hasItem
+                    ? [
+                        TraceProcess(
+                            key: ProcessKey(ipid: 101),
+                            pid: 42,
+                            name: "worker",
+                            startNs: nil,
+                            endNs: 1_000,
+                            threadCount: 1
+                        )
+                    ] : [],
                 truncated: truncated
             )
         )
@@ -257,17 +281,20 @@ private func goldenPayload(
             metadata: goldenMetadata(),
             preparation: goldenPreparation(),
             page: BoundedPage(
-                items: hasItem ? [TraceThread(
-                    key: ThreadKey(itid: 202),
-                    processKey: ProcessKey(ipid: 101),
-                    tid: 43,
-                    pid: 42,
-                    name: "worker-thread",
-                    processName: "worker",
-                    startNs: 5,
-                    endNs: nil,
-                    isMainThread: false
-                )] : [],
+                items: hasItem
+                    ? [
+                        TraceThread(
+                            key: ThreadKey(itid: 202),
+                            processKey: ProcessKey(ipid: 101),
+                            tid: 43,
+                            pid: 42,
+                            name: "worker-thread",
+                            processName: "worker",
+                            startNs: 5,
+                            endNs: nil,
+                            isMainThread: false
+                        )
+                    ] : [],
                 truncated: truncated
             )
         )
@@ -475,7 +502,7 @@ private func goldenMetadata(
             category: .probeTruncated,
             scope: "thread.start_ts",
             message: "/Users/private/probe incomplete"
-        ),
+        )
     ])
 ) -> TraceMetadata {
     TraceMetadata(
@@ -558,10 +585,11 @@ private extension CLIMachineCommandPayload {
         preparation: TraceDatabasePreparationResult,
         result: TraceAgentQueryResult
     ) throws -> Self {
-        try query(bound: CLIMachineBoundTraceResult(
-            snapshot: goldenSnapshot(metadata: metadata, preparation: preparation),
-            value: result
-        ))
+        try query(
+            bound: CLIMachineBoundTraceResult(
+                snapshot: goldenSnapshot(metadata: metadata, preparation: preparation),
+                value: result
+            ))
     }
 
     static func context(
@@ -569,10 +597,11 @@ private extension CLIMachineCommandPayload {
         preparation: TraceDatabasePreparationResult,
         context value: TraceContext
     ) throws -> Self {
-        try Self.context(bound: CLIMachineBoundTraceResult(
-            snapshot: goldenSnapshot(metadata: metadata, preparation: preparation),
-            value: value
-        ))
+        try Self.context(
+            bound: CLIMachineBoundTraceResult(
+                snapshot: goldenSnapshot(metadata: metadata, preparation: preparation),
+                value: value
+            ))
     }
 
     static func analyze(

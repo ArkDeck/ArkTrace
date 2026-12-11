@@ -1,7 +1,8 @@
 import AppKit
 import ArkTraceCore
-@testable import ArkTraceRendering
 import XCTest
+
+@testable import ArkTraceRendering
 
 /// SmartPerf Host's navigation cluster, exercised through real synthesized key
 /// events rather than the command boundary, because the binding itself is the

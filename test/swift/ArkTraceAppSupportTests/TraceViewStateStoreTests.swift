@@ -26,7 +26,8 @@ final class TraceViewStateStoreTests: XCTestCase {
         attributes = try FileManager.default.attributesOfItem(atPath: file.path)
         XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
         XCTAssertEqual(store.load().annotations, second)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: store.entryURL.path), [TraceViewStateStore.fileName])
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: store.entryURL.path), [TraceViewStateStore.fileName])
     }
     func makeStore(root: URL) throws -> TraceViewStateStore {
         let metadata = TraceCacheMetadata(

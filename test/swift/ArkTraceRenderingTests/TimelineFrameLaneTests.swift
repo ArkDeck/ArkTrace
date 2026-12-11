@@ -1,6 +1,7 @@
 import ArkTraceCore
-@testable import ArkTraceRendering
 import XCTest
+
+@testable import ArkTraceRendering
 
 /// Frame lanes. The requirement with teeth is AT-APP-011: a jank verdict must
 /// not be carried by colour alone.

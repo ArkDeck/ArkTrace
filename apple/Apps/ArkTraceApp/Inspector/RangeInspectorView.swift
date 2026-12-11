@@ -140,7 +140,8 @@ struct RangeInspectorView: View {
                             if let count = tabCount(tab, analysis: analysis) {
                                 Text("\(count)")
                                     .font(.system(size: 10, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(isSelected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
+                                    .foregroundStyle(
+                                        isSelected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
                             }
                         }
                         .padding(.horizontal, 8)
@@ -246,10 +247,18 @@ struct RangeInspectorView: View {
             RangeAnalysisTableView(
                 tableIdentifier: "arktrace.inspector.range.slicesTable",
                 columns: [
-                    .init(id: "name", title: String(localized: "Name"), width: dock == .bottom ? 260 : 130, minWidth: 90, maxWidth: 520, alignment: .left, isSortable: true),
-                    .init(id: "total", title: String(localized: "Total"), width: 122, minWidth: 96, maxWidth: 200, alignment: .right, isSortable: true),
-                    .init(id: "average", title: String(localized: "Avg"), width: 82, minWidth: 64, maxWidth: 150, alignment: .right, isSortable: true),
-                    .init(id: "occurrences", title: String(localized: "Count"), width: 62, minWidth: 48, maxWidth: 110, alignment: .right, isSortable: true),
+                    .init(
+                        id: "name", title: String(localized: "Name"), width: dock == .bottom ? 260 : 130, minWidth: 90,
+                        maxWidth: 520, alignment: .left, isSortable: true),
+                    .init(
+                        id: "total", title: String(localized: "Total"), width: 122, minWidth: 96, maxWidth: 200,
+                        alignment: .right, isSortable: true),
+                    .init(
+                        id: "average", title: String(localized: "Avg"), width: 82, minWidth: 64, maxWidth: 150,
+                        alignment: .right, isSortable: true),
+                    .init(
+                        id: "occurrences", title: String(localized: "Count"), width: 62, minWidth: 48, maxWidth: 110,
+                        alignment: .right, isSortable: true),
                 ],
                 rows: rows,
                 sortColumnID: sliceSortColumnID,
@@ -274,15 +283,18 @@ struct RangeInspectorView: View {
             case "name":
                 ascendingOrder = lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             case "average":
-                ascendingOrder = lhs.averageDurationNs != rhs.averageDurationNs
+                ascendingOrder =
+                    lhs.averageDurationNs != rhs.averageDurationNs
                     ? lhs.averageDurationNs < rhs.averageDurationNs
                     : lhs.name < rhs.name
             case "occurrences":
-                ascendingOrder = lhs.occurrences != rhs.occurrences
+                ascendingOrder =
+                    lhs.occurrences != rhs.occurrences
                     ? lhs.occurrences < rhs.occurrences
                     : lhs.name < rhs.name
             default:
-                ascendingOrder = lhs.totalDurationNs != rhs.totalDurationNs
+                ascendingOrder =
+                    lhs.totalDurationNs != rhs.totalDurationNs
                     ? lhs.totalDurationNs < rhs.totalDurationNs
                     : lhs.name < rhs.name
             }
@@ -305,7 +317,8 @@ struct RangeInspectorView: View {
                 case "share":
                     asc = lhs.shareOfOneCPU < rhs.shareOfOneCPU
                 default:
-                    asc = lhs.occupiedNs != rhs.occupiedNs
+                    asc =
+                        lhs.occupiedNs != rhs.occupiedNs
                         ? lhs.occupiedNs < rhs.occupiedNs
                         : lhs.threadKey.itid < rhs.threadKey.itid
                 }
@@ -321,7 +334,8 @@ struct RangeInspectorView: View {
                     id: "itid:\(item.threadKey.itid)",
                     cells: [
                         "thread": .text(title, bold: true),
-                        "occupied": .metricBar(text: durStr, fraction: Double(item.occupiedNs) / maxOccupied, tone: .ok),
+                        "occupied": .metricBar(
+                            text: durStr, fraction: Double(item.occupiedNs) / maxOccupied, tone: .ok),
                         "share": .text(shareStr, monospaced: true, color: .neutral),
                         "cpus": .text(cpuStr.isEmpty ? "—" : cpuStr, monospaced: true, color: .neutral),
                     ],
@@ -334,10 +348,18 @@ struct RangeInspectorView: View {
             RangeAnalysisTableView(
                 tableIdentifier: "arktrace.inspector.range.topThreadsTable",
                 columns: [
-                    .init(id: "thread", title: String(localized: "Thread"), width: dock == .bottom ? 200 : 120, minWidth: 80, maxWidth: 360, alignment: .left, isSortable: true),
-                    .init(id: "occupied", title: String(localized: "Occupied"), width: 120, minWidth: 94, maxWidth: 190, alignment: .right, isSortable: true),
-                    .init(id: "share", title: String(localized: "Share"), width: 64, minWidth: 52, maxWidth: 100, alignment: .right, isSortable: true),
-                    .init(id: "cpus", title: String(localized: "CPU Breakdown"), width: dock == .bottom ? 240 : 130, minWidth: 80, maxWidth: 480, alignment: .left, isSortable: false),
+                    .init(
+                        id: "thread", title: String(localized: "Thread"), width: dock == .bottom ? 200 : 120,
+                        minWidth: 80, maxWidth: 360, alignment: .left, isSortable: true),
+                    .init(
+                        id: "occupied", title: String(localized: "Occupied"), width: 120, minWidth: 94, maxWidth: 190,
+                        alignment: .right, isSortable: true),
+                    .init(
+                        id: "share", title: String(localized: "Share"), width: 64, minWidth: 52, maxWidth: 100,
+                        alignment: .right, isSortable: true),
+                    .init(
+                        id: "cpus", title: String(localized: "CPU Breakdown"), width: dock == .bottom ? 240 : 130,
+                        minWidth: 80, maxWidth: 480, alignment: .left, isSortable: false),
                 ],
                 rows: rows,
                 sortColumnID: threadSortColumnID,
@@ -391,7 +413,8 @@ struct RangeInspectorView: View {
                     cells: [
                         "thread": .text(thread, monospaced: true),
                         "state": .stateBadge(label: item.rawState, color: dotColor),
-                        "duration": .metricBar(text: durStr, fraction: item.percentageOfRange, tone: stateTone(for: item.rawState)),
+                        "duration": .metricBar(
+                            text: durStr, fraction: item.percentageOfRange, tone: stateTone(for: item.rawState)),
                         "share": .text(pctStr, monospaced: true, color: .neutral),
                         "intervals": .text(intervalsStr, monospaced: true, color: .neutral),
                     ],
@@ -404,11 +427,21 @@ struct RangeInspectorView: View {
             RangeAnalysisTableView(
                 tableIdentifier: "arktrace.inspector.range.threadStatesTable",
                 columns: [
-                    .init(id: "thread", title: String(localized: "Thread"), width: 96, minWidth: 70, maxWidth: 180, alignment: .left, isSortable: true),
-                    .init(id: "state", title: String(localized: "State"), width: 104, minWidth: 74, maxWidth: 180, alignment: .left, isSortable: true),
-                    .init(id: "duration", title: String(localized: "Duration"), width: 120, minWidth: 94, maxWidth: 190, alignment: .right, isSortable: true),
-                    .init(id: "share", title: String(localized: "Share"), width: 64, minWidth: 50, maxWidth: 100, alignment: .right, isSortable: true),
-                    .init(id: "intervals", title: String(localized: "Intervals"), width: 66, minWidth: 50, maxWidth: 110, alignment: .right, isSortable: true),
+                    .init(
+                        id: "thread", title: String(localized: "Thread"), width: 96, minWidth: 70, maxWidth: 180,
+                        alignment: .left, isSortable: true),
+                    .init(
+                        id: "state", title: String(localized: "State"), width: 104, minWidth: 74, maxWidth: 180,
+                        alignment: .left, isSortable: true),
+                    .init(
+                        id: "duration", title: String(localized: "Duration"), width: 120, minWidth: 94, maxWidth: 190,
+                        alignment: .right, isSortable: true),
+                    .init(
+                        id: "share", title: String(localized: "Share"), width: 64, minWidth: 50, maxWidth: 100,
+                        alignment: .right, isSortable: true),
+                    .init(
+                        id: "intervals", title: String(localized: "Intervals"), width: 66, minWidth: 50, maxWidth: 110,
+                        alignment: .right, isSortable: true),
                 ],
                 rows: rows,
                 sortColumnID: stateSortColumnID,
@@ -436,7 +469,8 @@ struct RangeInspectorView: View {
                 case "slices":
                     asc = lhs.sliceCount < rhs.sliceCount
                 default:
-                    asc = lhs.utilization != rhs.utilization
+                    asc =
+                        lhs.utilization != rhs.utilization
                         ? lhs.utilization < rhs.utilization
                         : lhs.cpu < rhs.cpu
                 }
@@ -463,9 +497,15 @@ struct RangeInspectorView: View {
             RangeAnalysisTableView(
                 tableIdentifier: "arktrace.inspector.range.cpuTable",
                 columns: [
-                    .init(id: "cpu", title: "CPU", width: 84, minWidth: 64, maxWidth: 140, alignment: .left, isSortable: true),
-                    .init(id: "utilization", title: String(localized: "Utilization"), width: 132, minWidth: 100, maxWidth: 220, alignment: .right, isSortable: true),
-                    .init(id: "slices", title: String(localized: "Slices"), width: 80, minWidth: 60, maxWidth: 140, alignment: .right, isSortable: true),
+                    .init(
+                        id: "cpu", title: "CPU", width: 84, minWidth: 64, maxWidth: 140, alignment: .left,
+                        isSortable: true),
+                    .init(
+                        id: "utilization", title: String(localized: "Utilization"), width: 132, minWidth: 100,
+                        maxWidth: 220, alignment: .right, isSortable: true),
+                    .init(
+                        id: "slices", title: String(localized: "Slices"), width: 80, minWidth: 60, maxWidth: 140,
+                        alignment: .right, isSortable: true),
                 ],
                 rows: rows,
                 sortColumnID: cpuSortColumnID,
@@ -502,7 +542,8 @@ struct RangeInspectorView: View {
                     id: "\(item.key.table.rawValue):\(item.key.rowID)",
                     cells: [
                         "name": .text(item.name, bold: true),
-                        "duration": .metricBar(text: durStr, fraction: Double(item.range.durationNs) / maxDur, tone: .accent),
+                        "duration": .metricBar(
+                            text: durStr, fraction: Double(item.range.durationNs) / maxDur, tone: .accent),
                     ],
                     copyText: "\(item.name)\t\(durStr)",
                     accessibilityLabel: item.name,
@@ -513,8 +554,12 @@ struct RangeInspectorView: View {
             RangeAnalysisTableView(
                 tableIdentifier: "arktrace.inspector.range.longSlicesTable",
                 columns: [
-                    .init(id: "name", title: String(localized: "Name"), width: dock == .bottom ? 320 : 150, minWidth: 90, maxWidth: 560, alignment: .left, isSortable: true),
-                    .init(id: "duration", title: String(localized: "Duration"), width: 132, minWidth: 100, maxWidth: 200, alignment: .right, isSortable: true),
+                    .init(
+                        id: "name", title: String(localized: "Name"), width: dock == .bottom ? 320 : 150, minWidth: 90,
+                        maxWidth: 560, alignment: .left, isSortable: true),
+                    .init(
+                        id: "duration", title: String(localized: "Duration"), width: 132, minWidth: 100, maxWidth: 200,
+                        alignment: .right, isSortable: true),
                 ],
                 rows: rows,
                 sortColumnID: longSliceSortColumnID,
@@ -556,14 +601,26 @@ struct RangeInspectorView: View {
         switch selectedTab {
         case .slices:
             if analysis.sliceNameAggregates.count > Self.displayedSliceRowLimit {
-                list.append(("Showing \(Self.displayedSliceRowLimit) of \(analysis.sliceNameAggregates.count) slice names", "info.circle"))
+                list.append(
+                    (
+                        "Showing \(Self.displayedSliceRowLimit) of \(analysis.sliceNameAggregates.count) slice names",
+                        "info.circle"
+                    ))
             }
             if analysis.sliceNameAggregatesTruncated {
-                list.append((String(localized: "Totals are a lower bound: slice page reached its budget"), "exclamationmark.triangle"))
+                list.append(
+                    (
+                        String(localized: "Totals are a lower bound: slice page reached its budget"),
+                        "exclamationmark.triangle"
+                    ))
             }
         case .threadStates:
             if analysis.threadStateDistribution.count > Self.displayedStateRowLimit {
-                list.append(("Showing \(Self.displayedStateRowLimit) of \(analysis.threadStateDistribution.count) thread states", "info.circle"))
+                list.append(
+                    (
+                        "Showing \(Self.displayedStateRowLimit) of \(analysis.threadStateDistribution.count) thread states",
+                        "info.circle"
+                    ))
             }
             if analysis.threadStateDistributionTruncated {
                 list.append((String(localized: "Thread states reached their interval budget"), "ellipsis.circle"))

@@ -341,12 +341,14 @@ enum ArkTraceMainMenuBuilder {
 
         viewMenu.addItem(.separator())
         viewMenu.addItem(
-            withTitle: String(localized: "Dock to Right", comment: "Menu item that docks the Inspector beside the timeline."),
+            withTitle: String(
+                localized: "Dock to Right", comment: "Menu item that docks the Inspector beside the timeline."),
             action: #selector(MainWindowController.dockInspectorToRight(_:)),
             keyEquivalent: ""
         )
         viewMenu.addItem(
-            withTitle: String(localized: "Dock to Bottom", comment: "Menu item that docks the Inspector under the timeline."),
+            withTitle: String(
+                localized: "Dock to Bottom", comment: "Menu item that docks the Inspector under the timeline."),
             action: #selector(MainWindowController.dockInspectorToBottom(_:)),
             keyEquivalent: ""
         )

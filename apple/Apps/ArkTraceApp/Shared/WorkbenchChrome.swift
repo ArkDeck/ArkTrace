@@ -296,7 +296,8 @@ struct WorkbenchKeyCapSequenceView: View {
     private var tokens: [Token] {
         // Multi-word gesture descriptions (e.g. "Click the time ruler", "Drag")
         // read better as one subtle capsule than split by spaces.
-        let hasKeyJoiners = keysText.contains("+") || keysText.contains("/")
+        let hasKeyJoiners =
+            keysText.contains("+") || keysText.contains("/")
             || keysText.contains("·") || keysText.contains(",")
         if !hasKeyJoiners, keysText.contains(" ") {
             return [.cap(0, keysText)]

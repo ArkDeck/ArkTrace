@@ -7,27 +7,34 @@ import XCTest
 
 final class RepositoryTests: XCTestCase {
     func testCPUCatalogFindsLateSignedIdentitiesBeyondActivitySample() async throws {
-        let (repository, url) = try makeSummaryRepository(extraSQL: """
-            WITH RECURSIVE n(i) AS (VALUES(10) UNION ALL SELECT i+1 FROM n WHERE i<21010)
-            INSERT INTO sched_slice SELECT i,1101,1,0,1,1 FROM n;
-            INSERT INTO sched_slice VALUES(22000,1800,0,-9223372036854775808,2,2);
-            INSERT INTO sched_slice VALUES(22001,1900,NULL,9223372036854775807,2,2);
-            INSERT INTO sched_slice VALUES(22002,1999,-1,99,2,2);
-            """)
+        let (repository, url) = try makeSummaryRepository(
+            extraSQL: """
+                WITH RECURSIVE n(i) AS (VALUES(10) UNION ALL SELECT i+1 FROM n WHERE i<21010)
+                INSERT INTO sched_slice SELECT i,1101,1,0,1,1 FROM n;
+                INSERT INTO sched_slice VALUES(22000,1800,0,-9223372036854775808,2,2);
+                INSERT INTO sched_slice VALUES(22001,1900,NULL,9223372036854775807,2,2);
+                INSERT INTO sched_slice VALUES(22002,1999,-1,99,2,2);
+                """)
         defer { try? FileManager.default.removeItem(at: url) }
         let range = try TraceTimeRange.query(startNs: 0, endNs: 1_000)
-        let result = try await repository.cpuCatalog(TraceCPUCatalogQuery(range: range,
-            deadline: .now.advanced(by: .seconds(10))))
+        let result = try await repository.cpuCatalog(
+            TraceCPUCatalogQuery(
+                range: range,
+                deadline: .now.advanced(by: .seconds(10))))
         XCTAssertEqual(result.cpus.items.map(\.cpu), [Int64.min, 0, 1, 2, 3, 99, Int64.max])
         XCTAssertFalse(result.cpus.truncated)
         XCTAssertTrue(result.activity.truncated)
         XCTAssertEqual(result.activity.items.count, 20_000)
-        let bounded = try await repository.cpuCatalog(TraceCPUCatalogQuery(range: range,
-            limit: 2, activityLimit: 2, deadline: .now.advanced(by: .seconds(10))))
+        let bounded = try await repository.cpuCatalog(
+            TraceCPUCatalogQuery(
+                range: range,
+                limit: 2, activityLimit: 2, deadline: .now.advanced(by: .seconds(10))))
         XCTAssertEqual(bounded.cpus.items.map(\.cpu), [Int64.min, 0])
         XCTAssertTrue(bounded.cpus.truncated)
-        let detail = try await repository.cpuSlices(CpuSliceQuery(range: range,
-            limit: 2, deadline: .now.advanced(by: .seconds(10))))
+        let detail = try await repository.cpuSlices(
+            CpuSliceQuery(
+                range: range,
+                limit: 2, deadline: .now.advanced(by: .seconds(10))))
         XCTAssertEqual(bounded.activity.items.map(\.processKey), detail.items.map(\.processKey))
     }
 
@@ -35,12 +42,16 @@ final class RepositoryTests: XCTestCase {
         let (repository, url) = try makeSummaryRepository()
         defer { try? FileManager.default.removeItem(at: url) }
         let range = try TraceTimeRange.query(startNs: 200, endNs: 400)
-        let result = try await repository.cpuCatalog(TraceCPUCatalogQuery(range: range,
-            deadline: .now.advanced(by: .seconds(10))))
+        let result = try await repository.cpuCatalog(
+            TraceCPUCatalogQuery(
+                range: range,
+                deadline: .now.advanced(by: .seconds(10))))
         XCTAssertEqual(result.cpus.items.map(\.cpu), [1, 2])
         do {
-            _ = try await repository.cpuCatalog(TraceCPUCatalogQuery(range: range,
-                deadline: .now.advanced(by: .seconds(-1))))
+            _ = try await repository.cpuCatalog(
+                TraceCPUCatalogQuery(
+                    range: range,
+                    deadline: .now.advanced(by: .seconds(-1))))
             XCTFail("expired catalog must fail rather than publish an empty directory")
         } catch let error as ArkTraceError { XCTAssertEqual(error.code, .queryTimeout) }
     }
@@ -416,9 +427,10 @@ final class RepositoryTests: XCTestCase {
                 $0.contains("process.start_ts") && $0.contains("precede trace start")
             }
         )
-        XCTAssertTrue(metadata.dataQuality.issues.contains {
-            $0.category == .clampedValue && $0.scope == "process.start_ts"
-        })
+        XCTAssertTrue(
+            metadata.dataQuality.issues.contains {
+                $0.category == .clampedValue && $0.scope == "process.start_ts"
+            })
     }
 
     func testSummaryFactsFullAndRangeUseSharedTemporalPredicate() async throws {
@@ -431,9 +443,10 @@ final class RepositoryTests: XCTestCase {
             )
         )
         let metadata = try await repository.metadata()
-        XCTAssertFalse(metadata.dataQuality.warnings.contains {
-            $0.contains("sched_slice.dur") && $0.contains("negative")
-        })
+        XCTAssertFalse(
+            metadata.dataQuality.warnings.contains {
+                $0.contains("sched_slice.dur") && $0.contains("negative")
+            })
         XCTAssertTrue(metadata.dataQuality.warnings.contains { $0.contains("non-received") })
         XCTAssertTrue(metadata.dataQuality.warnings.contains { $0.contains("negative") })
         XCTAssertEqual(full.cpuCount, TraceBoundedCount(value: 4, truncated: false))
@@ -446,39 +459,46 @@ final class RepositoryTests: XCTestCase {
         XCTAssertEqual(full.threadStateCount?.value, 3)
         XCTAssertEqual(full.namedSliceCount?.value, 3)
         XCTAssertEqual(full.counterSeriesCount?.value, 2)
-        XCTAssertEqual(full.eventCountBySource?.items, [
-            TraceEventSourceCount(source: "ftrace", count: 4),
-            TraceEventSourceCount(source: "trace", count: 5),
-        ])
+        XCTAssertEqual(
+            full.eventCountBySource?.items,
+            [
+                TraceEventSourceCount(source: "ftrace", count: 4),
+                TraceEventSourceCount(source: "trace", count: 5),
+            ])
         XCTAssertTrue(full.warnings.contains { $0.contains("processCount is a lower bound") })
         XCTAssertTrue(full.warnings.contains { $0.contains("threadCount is a lower bound") })
-        XCTAssertTrue(full.qualityIssues.contains {
-            $0.category == .invalidValue
-                && $0.scope == "process.lifecycle"
-                && $0.count == 1
-        }, "only the inverted lifecycle row is an anomaly")
-        XCTAssertTrue(full.qualityIssues.contains {
-            $0.category == .invalidValue
-                && $0.scope == "thread.lifecycle"
-                && $0.count == 1
-        }, "only the inverted lifecycle row is an anomaly")
+        XCTAssertTrue(
+            full.qualityIssues.contains {
+                $0.category == .invalidValue
+                    && $0.scope == "process.lifecycle"
+                    && $0.count == 1
+            }, "only the inverted lifecycle row is an anomaly")
+        XCTAssertTrue(
+            full.qualityIssues.contains {
+                $0.category == .invalidValue
+                    && $0.scope == "thread.lifecycle"
+                    && $0.count == 1
+            }, "only the inverted lifecycle row is an anomaly")
         // A NULL start_ts is retained in the count but weakens range scoping,
         // so it is reported as a typed unavailable value, never as invalid
         // data and never by silently dropping the row (AT-JSON-004).
-        XCTAssertTrue(full.qualityIssues.contains {
-            $0.category == .unavailableValue
-                && $0.scope == "process.start_ts"
-                && $0.count == 1
-        })
-        XCTAssertTrue(full.qualityIssues.contains {
-            $0.category == .unavailableValue
-                && $0.scope == "thread.start_ts"
-                && $0.count == 1
-        })
-        XCTAssertFalse(full.qualityIssues.contains {
-            $0.category == .probeTruncated
-                && ($0.scope == "process.lifecycle" || $0.scope == "thread.lifecycle")
-        }, "fully inspected invalid lifecycle rows are anomalies, not probe truncation")
+        XCTAssertTrue(
+            full.qualityIssues.contains {
+                $0.category == .unavailableValue
+                    && $0.scope == "process.start_ts"
+                    && $0.count == 1
+            })
+        XCTAssertTrue(
+            full.qualityIssues.contains {
+                $0.category == .unavailableValue
+                    && $0.scope == "thread.start_ts"
+                    && $0.count == 1
+            })
+        XCTAssertFalse(
+            full.qualityIssues.contains {
+                $0.category == .probeTruncated
+                    && ($0.scope == "process.lifecycle" || $0.scope == "thread.lifecycle")
+            }, "fully inspected invalid lifecycle rows are anomalies, not probe truncation")
 
         let range = try TraceTimeRange.query(startNs: 200, endNs: 400)
         let scoped = try await repository.summaryFacts(
@@ -535,14 +555,16 @@ final class RepositoryTests: XCTestCase {
         XCTAssertEqual(facts.counterSeriesCount, TraceBoundedCount(value: 1, truncated: true))
         XCTAssertEqual(facts.eventCountBySource?.truncated, true)
         for scope in ["process.lifecycle", "thread.lifecycle"] {
-            XCTAssertTrue(facts.qualityIssues.contains {
-                $0.category == .probeTruncated
-                    && $0.scope == scope
-                    && $0.count == nil
-            }, "the valid sampled prefix leaves only an unchecked tail for \(scope)")
-            XCTAssertFalse(facts.qualityIssues.contains {
-                $0.category == .invalidValue && $0.scope == scope
-            }, "an unchecked tail alone is not evidence of invalid data for \(scope)")
+            XCTAssertTrue(
+                facts.qualityIssues.contains {
+                    $0.category == .probeTruncated
+                        && $0.scope == scope
+                        && $0.count == nil
+                }, "the valid sampled prefix leaves only an unchecked tail for \(scope)")
+            XCTAssertFalse(
+                facts.qualityIssues.contains {
+                    $0.category == .invalidValue && $0.scope == scope
+                }, "an unchecked tail alone is not evidence of invalid data for \(scope)")
         }
     }
 
@@ -731,12 +753,14 @@ final class RepositoryTests: XCTestCase {
         )
         defer { try? FileManager.default.removeItem(at: url) }
         let metadata = try await repository.metadata()
-        XCTAssertTrue(metadata.dataQuality.warnings.contains {
-            $0.contains("stat.source") && $0.contains("oversized")
-        })
-        XCTAssertTrue(metadata.dataQuality.warnings.contains {
-            $0.contains("stat.event_name") && $0.contains("oversized")
-        })
+        XCTAssertTrue(
+            metadata.dataQuality.warnings.contains {
+                $0.contains("stat.source") && $0.contains("oversized")
+            })
+        XCTAssertTrue(
+            metadata.dataQuality.warnings.contains {
+                $0.contains("stat.event_name") && $0.contains("oversized")
+            })
         let facts = try await repository.summaryFacts(
             try TraceSummaryQuery(
                 maximumRowsPerSection: 100,
@@ -941,30 +965,37 @@ final class RepositoryTests: XCTestCase {
         throws
     {
         let query = try TraceTimeRange.query(startNs: 200, endNs: 400)
-        XCTAssertFalse(TraceEventIntersection.intersects(
-            eventStartNs: 100, durationNs: 100, query: query, traceDurationNs: 1_000
-        ))
-        XCTAssertTrue(TraceEventIntersection.intersects(
-            eventStartNs: 200, durationNs: 0, query: query, traceDurationNs: 1_000
-        ))
-        XCTAssertFalse(TraceEventIntersection.intersects(
-            eventStartNs: 400, durationNs: 0, query: query, traceDurationNs: 1_000
-        ))
-        XCTAssertTrue(TraceEventIntersection.intersects(
-            eventStartNs: 250, durationNs: nil, query: query, traceDurationNs: 1_000
-        ))
-        XCTAssertTrue(TraceEventIntersection.intersects(
-            eventStartNs: 250, durationNs: -1, query: query, traceDurationNs: 1_000
-        ))
-        XCTAssertFalse(TraceEventIntersection.intersects(
-            eventStartNs: 400, durationNs: -1, query: query, traceDurationNs: 1_000
-        ))
-        XCTAssertFalse(TraceEventIntersection.intersects(
-            eventStartNs: Int64.min,
-            durationNs: Int64.max,
-            query: query,
-            traceDurationNs: 1_000
-        ), "overflowing distance must not become an overlap")
+        XCTAssertFalse(
+            TraceEventIntersection.intersects(
+                eventStartNs: 100, durationNs: 100, query: query, traceDurationNs: 1_000
+            ))
+        XCTAssertTrue(
+            TraceEventIntersection.intersects(
+                eventStartNs: 200, durationNs: 0, query: query, traceDurationNs: 1_000
+            ))
+        XCTAssertFalse(
+            TraceEventIntersection.intersects(
+                eventStartNs: 400, durationNs: 0, query: query, traceDurationNs: 1_000
+            ))
+        XCTAssertTrue(
+            TraceEventIntersection.intersects(
+                eventStartNs: 250, durationNs: nil, query: query, traceDurationNs: 1_000
+            ))
+        XCTAssertTrue(
+            TraceEventIntersection.intersects(
+                eventStartNs: 250, durationNs: -1, query: query, traceDurationNs: 1_000
+            ))
+        XCTAssertFalse(
+            TraceEventIntersection.intersects(
+                eventStartNs: 400, durationNs: -1, query: query, traceDurationNs: 1_000
+            ))
+        XCTAssertFalse(
+            TraceEventIntersection.intersects(
+                eventStartNs: Int64.min,
+                durationNs: Int64.max,
+                query: query,
+                traceDurationNs: 1_000
+            ), "overflowing distance must not become an overlap")
     }
 
     func testSharedTemporalSQLPredicateMatchesInMemoryGoldenAtBoundariesAndExtremes()
@@ -1031,9 +1062,15 @@ final class RepositoryTests: XCTestCase {
             private var values: [Double] = []
             func add(_ progress: TraceLoadingProgress) {
                 guard progress.stage == .indexing, let fraction = progress.fraction else { return }
-                lock.lock(); values.append(fraction); lock.unlock()
+                lock.lock()
+                values.append(fraction)
+                lock.unlock()
             }
-            func snapshot() -> [Double] { lock.lock(); defer { lock.unlock() }; return values }
+            func snapshot() -> [Double] {
+                lock.lock()
+                defer { lock.unlock() }
+                return values
+            }
         }
         let fractions = Fractions()
         _ = try TraceDatabaseStagingPreparer.prepare(
@@ -1067,9 +1104,10 @@ final class RepositoryTests: XCTestCase {
         XCTAssertTrue(operations.contains("indexes.restore"))
         XCTAssertTrue(operations.contains("quickCheck.afterIndexes"))
         XCTAssertTrue(operations.contains("database.flush"))
-        XCTAssertTrue(metrics.allSatisfy {
-            $0.scope == "databasePreparation" && $0.elapsedMilliseconds >= 0
-        })
+        XCTAssertTrue(
+            metrics.allSatisfy {
+                $0.scope == "databasePreparation" && $0.elapsedMilliseconds >= 0
+            })
         XCTAssertFalse(metrics.contains { $0.operation.contains(databaseURL.path) })
 
         let readyIndexes = metrics.filter { $0.operation.hasPrefix("index.ready.") }
@@ -1084,19 +1122,23 @@ final class RepositoryTests: XCTestCase {
             "an applicable index is built in exactly one preparation phase"
         )
         XCTAssertTrue(
-            Set(readyIndexes.map {
-                $0.operation.replacingOccurrences(of: "index.ready.", with: "")
-            }).isDisjoint(
-                with: Set(bootstrapIndexes.map {
-                    $0.operation.replacingOccurrences(
-                        of: "index.bootstrap.", with: ""
-                    )
-                })
+            Set(
+                readyIndexes.map {
+                    $0.operation.replacingOccurrences(of: "index.ready.", with: "")
+                }
+            ).isDisjoint(
+                with: Set(
+                    bootstrapIndexes.map {
+                        $0.operation.replacingOccurrences(
+                            of: "index.bootstrap.", with: ""
+                        )
+                    })
             )
         )
-        let readyTotal = try XCTUnwrap(metrics.first {
-            $0.operation == "indexes.ready.total"
-        })
+        let readyTotal = try XCTUnwrap(
+            metrics.first {
+                $0.operation == "indexes.ready.total"
+            })
         XCTAssertEqual(readyTotal.workUnits, Int64(readyIndexes.count))
         XCTAssertEqual(readyTotal.workUnit, "indexes")
     }
@@ -1275,20 +1317,22 @@ final class RepositoryTests: XCTestCase {
         let db = try TraceDatabase(url: databaseURL, readOnly: true)
         let journalMode = try db.query("PRAGMA journal_mode") { $0.text(0) }
         XCTAssertEqual(journalMode.first ?? nil, "delete")
-        let indexNames = Set(try db.query(
-            "SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'arktrace_v*'"
-        ) { $0.text(0) }.compactMap { $0 })
-        XCTAssertTrue(indexNames.isSuperset(of: [
-            "arktrace_v1_process_pid",
-            "arktrace_v1_process_ipid",
-            "arktrace_v1_thread_tid_ipid",
-            "arktrace_v1_thread_itid",
-            "arktrace_v1_sched_slice_ts_cpu",
-            "arktrace_v1_sched_slice_itid_ts",
-            "arktrace_v1_thread_state_ts_cpu",
-            "arktrace_v1_thread_state_itid_ts",
-            "arktrace_v1_callstack_callid_ts",
-        ]))
+        let indexNames = Set(
+            try db.query(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'arktrace_v*'"
+            ) { $0.text(0) }.compactMap { $0 })
+        XCTAssertTrue(
+            indexNames.isSuperset(of: [
+                "arktrace_v1_process_pid",
+                "arktrace_v1_process_ipid",
+                "arktrace_v1_thread_tid_ipid",
+                "arktrace_v1_thread_itid",
+                "arktrace_v1_sched_slice_ts_cpu",
+                "arktrace_v1_sched_slice_itid_ts",
+                "arktrace_v1_thread_state_ts_cpu",
+                "arktrace_v1_thread_state_itid_ts",
+                "arktrace_v1_callstack_callid_ts",
+            ]))
         XCTAssertFalse(indexNames.contains("arktrace_v1_measure_filter_id_ts"))
 
         let afterCounts = try db.query(
@@ -1333,32 +1377,36 @@ final class RepositoryTests: XCTestCase {
 
         XCTAssertEqual(diagnostics.relationshipVMInstructionBudget, 250_000)
         XCTAssertEqual(diagnostics.relationshipProbeSteps.count, 4)
-        XCTAssertTrue(diagnostics.relationshipProbeSteps.values.allSatisfy {
-            $0 > 0 && $0 < diagnostics.relationshipVMInstructionBudget
-        })
+        XCTAssertTrue(
+            diagnostics.relationshipProbeSteps.values.allSatisfy {
+                $0 > 0 && $0 < diagnostics.relationshipVMInstructionBudget
+            })
         XCTAssertFalse(diagnostics.usesAutomaticIndex)
         XCTAssertEqual(
             diagnostics.persistentIndexNames, diagnostics.applicableIndexNames
         )
-        XCTAssertEqual(diagnostics.tableRowCounts, [
-            "process": 3, "thread": 3, "sched_slice": 1,
-            "thread_state": 1, "callstack": 1,
-        ])
-        XCTAssertTrue(Set(diagnostics.persistentIndexNames).isSuperset(of: [
-            "arktrace_v1_process_ipid",
-            "arktrace_v2_process_ipid_pid_name",
-            "arktrace_v1_thread_itid",
-            "arktrace_v2_thread_itid_tid_name_ipid",
-            "arktrace_v1_sched_slice_ts_cpu",
-            "arktrace_v2_sched_slice_cpu_ts_id_dur_itid",
-            "arktrace_v3_sched_slice_cpu_ts_dur",
-            "arktrace_v1_thread_state_itid_ts",
-            "arktrace_v2_thread_state_itid_ts_id_dur",
-            "arktrace_v3_thread_state_itid_ts_dur",
-            "arktrace_v1_callstack_callid_ts",
-            "arktrace_v2_callstack_callid_ts_id_dur",
-            "arktrace_v3_callstack_callid_ts_dur",
-        ]))
+        XCTAssertEqual(
+            diagnostics.tableRowCounts,
+            [
+                "process": 3, "thread": 3, "sched_slice": 1,
+                "thread_state": 1, "callstack": 1,
+            ])
+        XCTAssertTrue(
+            Set(diagnostics.persistentIndexNames).isSuperset(of: [
+                "arktrace_v1_process_ipid",
+                "arktrace_v2_process_ipid_pid_name",
+                "arktrace_v1_thread_itid",
+                "arktrace_v2_thread_itid_tid_name_ipid",
+                "arktrace_v1_sched_slice_ts_cpu",
+                "arktrace_v2_sched_slice_cpu_ts_id_dur_itid",
+                "arktrace_v3_sched_slice_cpu_ts_dur",
+                "arktrace_v1_thread_state_itid_ts",
+                "arktrace_v2_thread_state_itid_ts_id_dur",
+                "arktrace_v3_thread_state_itid_ts_dur",
+                "arktrace_v1_callstack_callid_ts",
+                "arktrace_v2_callstack_callid_ts_id_dur",
+                "arktrace_v3_callstack_callid_ts_dur",
+            ]))
         let planText = diagnostics.queryPlans.values.flatMap { $0 }.joined(separator: " ")
         XCTAssertTrue(planText.contains("arktrace_v1_process_ipid"), planText)
         XCTAssertTrue(planText.contains("arktrace_v1_thread_itid"), planText)
@@ -1598,9 +1646,10 @@ final class RepositoryTests: XCTestCase {
         let preparation = try TraceDatabaseStagingPreparer.prepare(databaseURL: url)
         XCTAssertEqual(preparation.indexVersion, TraceDatabaseStagingPreparer.indexVersion)
         let db = try TraceDatabase(url: url, readOnly: true)
-        let indexes = Set(try db.query(
-            "SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'arktrace_v*'"
-        ) { $0.text(0) }.compactMap { $0 })
+        let indexes = Set(
+            try db.query(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'arktrace_v*'"
+            ) { $0.text(0) }.compactMap { $0 })
         XCTAssertTrue(indexes.contains("arktrace_v1_thread_state_itid_ts"))
         XCTAssertFalse(indexes.contains("arktrace_v1_thread_state_ts_cpu"))
         XCTAssertTrue(TraceDatabaseStagingPreparer.requiredIndexNames.isSubset(of: indexes))
@@ -1777,9 +1826,10 @@ final class RepositoryTests: XCTestCase {
         }
 
         let db = try TraceDatabase(url: databaseURL, readOnly: true)
-        let indexes = Set(try db.query(
-            "SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'arktrace_v*'"
-        ) { $0.text(0) }.compactMap { $0 })
+        let indexes = Set(
+            try db.query(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'arktrace_v*'"
+            ) { $0.text(0) }.compactMap { $0 })
         XCTAssertTrue(indexes.contains("arktrace_v1_process_ipid"))
         XCTAssertTrue(indexes.contains("arktrace_v1_thread_itid"))
         XCTAssertFalse(indexes.contains("arktrace_v1_process_pid"))
@@ -1923,7 +1973,8 @@ final class RepositoryTests: XCTestCase {
 
     func testPartialOptionalStatSchemaDoesNotFailRequiredValidation() throws {
         let db = try TraceDatabase(url: databaseURL, readOnly: false)
-        try db.execute("""
+        try db.execute(
+            """
             CREATE TABLE stat (stat_type TEXT, count INTEGER);
             INSERT INTO stat VALUES ('received', 1);
             """)
@@ -2492,9 +2543,10 @@ final class RepositoryTests: XCTestCase {
                 deadline: ContinuousClock.now.advanced(by: .seconds(5))
             )
         )
-        XCTAssertEqual(page.items.flatMap(\.samples).map(\.key.table).sorted {
-            $0.rawValue < $1.rawValue
-        }, [.measure, .processMeasure])
+        XCTAssertEqual(
+            page.items.flatMap(\.samples).map(\.key.table).sorted {
+                $0.rawValue < $1.rawValue
+            }, [.measure, .processMeasure])
         let clamped = page.dataQuality.issues.filter {
             $0.category == .clampedValue && ($0.scope ?? "").hasSuffix(".dur")
         }
@@ -2551,9 +2603,11 @@ final class RepositoryTests: XCTestCase {
         XCTAssertEqual(directory.items.map(\.filterID), [7, 8])
         XCTAssertEqual(directory.items.map(\.name), ["H:VSync-app", "H:FrameBuffer"])
         XCTAssertEqual(directory.items.map(\.scope), [.process, .process])
-        XCTAssertEqual(directory.items.map(\.processKey), [
-            ProcessKey(ipid: 1), ProcessKey(ipid: 1),
-        ])
+        XCTAssertEqual(
+            directory.items.map(\.processKey),
+            [
+                ProcessKey(ipid: 1), ProcessKey(ipid: 1),
+            ])
         XCTAssertEqual(directory.items.map(\.pid), [100, 100])
         XCTAssertNoThrow(try CLIMachineDataQuality(directory.dataQuality))
     }
@@ -2748,7 +2802,8 @@ final class RepositoryTests: XCTestCase {
 
     func testSliceArgumentsAcceptTheMinimumSchemaWithoutIDOrRowID() async throws {
         let db = try TraceDatabase(url: databaseURL, readOnly: false)
-        try db.execute("""
+        try db.execute(
+            """
             ALTER TABLE callstack ADD COLUMN argsetid INTEGER;
             CREATE TABLE args (
                 key INTEGER, datatype INTEGER, value INTEGER, argset INTEGER,
@@ -2770,7 +2825,8 @@ final class RepositoryTests: XCTestCase {
 
     func testSliceArgumentsWithRepeatedIDsHaveStableValueOrder() async throws {
         let db = try TraceDatabase(url: databaseURL, readOnly: false)
-        try db.execute("""
+        try db.execute(
+            """
             ALTER TABLE callstack ADD COLUMN argsetid INTEGER;
             CREATE TABLE args (id INTEGER, key INTEGER, datatype INTEGER, value INTEGER, argset INTEGER);
             CREATE TABLE data_dict (id INTEGER, data TEXT);
@@ -2787,7 +2843,8 @@ final class RepositoryTests: XCTestCase {
 
     func testSliceArgumentsAreUnavailableWhenTheOptionalTypeTableIsAbsent() async throws {
         let db = try TraceDatabase(url: databaseURL, readOnly: false)
-        try db.execute("""
+        try db.execute(
+            """
             ALTER TABLE callstack ADD COLUMN argsetid INTEGER;
             CREATE TABLE args (id INTEGER, key INTEGER, datatype INTEGER, value INTEGER, argset INTEGER);
             CREATE TABLE data_dict (id INTEGER, data TEXT);
@@ -2835,13 +2892,13 @@ final class RepositoryTests: XCTestCase {
     func testDensityBucketsCarryTheDominantEventIdentity() async throws {
         let (repository, url) = try makeSummaryRepository(
             extraSQL: """
-            -- A second, shorter slice on the same thread; the longer one wins.
-            INSERT INTO callstack VALUES (4, 1600, 50, 2, 'shorter');
-            -- PID, TID and internal keys intentionally differ.
-            INSERT INTO process VALUES (9, 900, 'disambiguated', 1200, NULL);
-            INSERT INTO thread VALUES (9, 901, 'disambiguated', 1200, NULL, 9);
-            INSERT INTO sched_slice VALUES (5, 1400, 100, 8, 9, 9);
-            """
+                -- A second, shorter slice on the same thread; the longer one wins.
+                INSERT INTO callstack VALUES (4, 1600, 50, 2, 'shorter');
+                -- PID, TID and internal keys intentionally differ.
+                INSERT INTO process VALUES (9, 900, 'disambiguated', 1200, NULL);
+                INSERT INTO thread VALUES (9, 901, 'disambiguated', 1200, NULL, 9);
+                INSERT INTO sched_slice VALUES (5, 1400, 100, 8, 9, 9);
+                """
         )
         defer { try? FileManager.default.removeItem(at: url) }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
@@ -2888,10 +2945,11 @@ final class RepositoryTests: XCTestCase {
         )
         XCTAssertEqual(counters.buckets.first?.eventCount, 1)
         XCTAssertNil(counters.buckets.first?.dominant)
-        XCTAssertTrue(counters.dataQuality.issues.contains {
-            $0.category == .unavailableValue
-                && $0.scope == "timeline.density.dominantThread"
-        })
+        XCTAssertTrue(
+            counters.dataQuality.issues.contains {
+                $0.category == .unavailableValue
+                    && $0.scope == "timeline.density.dominantThread"
+            })
     }
 
     /// Frame bands follow `flag`, which is what upstream's `JANK_COLOR` keys
@@ -3385,16 +3443,18 @@ final class RepositoryTests: XCTestCase {
                 $0.contains("process.start_ts") && $0.contains("truncated after 1024 rows")
             }
         )
-        XCTAssertTrue(dataQuality.issues.contains {
-            $0.category == .probeTruncated
-                && $0.scope == "process.start_ts"
-                && $0.count == nil
-        })
-        XCTAssertTrue(dataQuality.issues.contains {
-            $0.category == .droppedValue
-                && $0.scope == "process.start_ts"
-                && $0.count == 1
-        })
+        XCTAssertTrue(
+            dataQuality.issues.contains {
+                $0.category == .probeTruncated
+                    && $0.scope == "process.start_ts"
+                    && $0.count == nil
+            })
+        XCTAssertTrue(
+            dataQuality.issues.contains {
+                $0.category == .droppedValue
+                    && $0.scope == "process.start_ts"
+                    && $0.count == 1
+            })
     }
 
     func testThreadStartTimestampIsRequiredBySchemaAndQueryContract() throws {
@@ -3443,11 +3503,12 @@ final class RepositoryTests: XCTestCase {
 
         let metadata = try await repository.metadata()
         XCTAssertEqual(metadata.durationNs, 10_000_000_000)
-        XCTAssertTrue(metadata.dataQuality.issues.contains {
-            $0.category == .clampedValue
-                && $0.scope == "callstack.ts"
-                && $0.count == 1
-        })
+        XCTAssertTrue(
+            metadata.dataQuality.issues.contains {
+                $0.category == .clampedValue
+                    && $0.scope == "callstack.ts"
+                    && $0.count == 1
+            })
     }
 
     func testOverflowingTraceRangeReturnsTypedDatabaseError() throws {
@@ -3656,10 +3717,10 @@ final class RepositoryTests: XCTestCase {
     func testZeroRelationshipSentinelNeverBecomesEventOrDensityIdentity() async throws {
         let (repository, url) = try makeSummaryRepository(
             extraSQL: """
-            INSERT INTO sched_slice VALUES (10, 1600, 20, 7, 0, 0);
-            INSERT INTO thread_state VALUES (10, 1600, 20, 7, 0, 'R');
-            INSERT INTO callstack VALUES (10, 1600, 20, 0, 'unbound');
-            """
+                INSERT INTO sched_slice VALUES (10, 1600, 20, 7, 0, 0);
+                INSERT INTO thread_state VALUES (10, 1600, 20, 7, 0, 'R');
+                INSERT INTO callstack VALUES (10, 1600, 20, 0, 'unbound');
+                """
         )
         defer { try? FileManager.default.removeItem(at: url) }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
@@ -3677,9 +3738,10 @@ final class RepositoryTests: XCTestCase {
         )
         XCTAssertFalse(states.items.contains { $0.key.rowID == 10 })
         XCTAssertTrue(states.truncated)
-        XCTAssertTrue(states.dataQuality.issues.contains {
-            $0.category == .droppedValue && $0.scope == "thread_state.value"
-        })
+        XCTAssertTrue(
+            states.dataQuality.issues.contains {
+                $0.category == .droppedValue && $0.scope == "thread_state.value"
+            })
 
         let slices = try await repository.slices(
             TraceSliceQuery(
@@ -3699,20 +3761,22 @@ final class RepositoryTests: XCTestCase {
             missingCounterProcess.items.first?.processKey,
             ProcessKey(ipid: 999)
         )
-        XCTAssertTrue(missingCounterProcess.dataQuality.issues.contains {
-            $0.category == .referentialIntegrity
-                && $0.scope == "process_measure_filter.ipid"
-                && $0.count == 1
-        })
+        XCTAssertTrue(
+            missingCounterProcess.dataQuality.issues.contains {
+                $0.category == .referentialIntegrity
+                    && $0.scope == "process_measure_filter.ipid"
+                    && $0.count == 1
+            })
 
         try writer.execute("UPDATE process_measure_filter SET ipid = 0 WHERE id = 2")
         let counters = try await repository.counters(
             CounterQuery(range: range, filterID: 2, limit: 10, deadline: deadline)
         )
         XCTAssertNil(counters.items.first?.processKey)
-        XCTAssertFalse(counters.dataQuality.issues.contains {
-            $0.scope == "process_measure_filter.ipid"
-        })
+        XCTAssertFalse(
+            counters.dataQuality.issues.contains {
+                $0.scope == "process_measure_filter.ipid"
+            })
 
         let density = try await repository.density(
             TraceDensityQuery(
@@ -3726,17 +3790,17 @@ final class RepositoryTests: XCTestCase {
     func testNegativeInternalIdentitiesRemainStableAcrossQueries() async throws {
         let (repository, url) = try makeSummaryRepository(
             extraSQL: """
-            INSERT INTO process VALUES (-10, 900, 'negative-process', 1500, NULL);
-            INSERT INTO thread VALUES (
-                -11, 901, 'negative-thread', 1500, NULL, -10
-            );
-            INSERT INTO sched_slice VALUES (20, 1600, 25, 9, -11, -10);
-            INSERT INTO thread_state VALUES (20, 1600, 25, 9, -11, 'Running');
-            INSERT INTO callstack VALUES (20, 1600, 25, -11, 'negative-slice');
-            INSERT INTO process_measure_filter
-                VALUES (20, 'negative-counter', -10);
-            INSERT INTO measure VALUES (1650, 5, 20);
-            """
+                INSERT INTO process VALUES (-10, 900, 'negative-process', 1500, NULL);
+                INSERT INTO thread VALUES (
+                    -11, 901, 'negative-thread', 1500, NULL, -10
+                );
+                INSERT INTO sched_slice VALUES (20, 1600, 25, 9, -11, -10);
+                INSERT INTO thread_state VALUES (20, 1600, 25, 9, -11, 'Running');
+                INSERT INTO callstack VALUES (20, 1600, 25, -11, 'negative-slice');
+                INSERT INTO process_measure_filter
+                    VALUES (20, 'negative-counter', -10);
+                INSERT INTO measure VALUES (1650, 5, 20);
+                """
         )
         defer { try? FileManager.default.removeItem(at: url) }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
@@ -3791,22 +3855,23 @@ final class RepositoryTests: XCTestCase {
         // band's identity resolves through it to the real pid, which is what
         // upstream hashes a CPU slice's colour from.
         XCTAssertEqual(density.buckets.first?.dominant, .processOrThread(900))
-        XCTAssertFalse(density.dataQuality.issues.contains {
-            $0.scope == "timeline.density.dominantThread"
-        })
+        XCTAssertFalse(
+            density.dataQuality.issues.contains {
+                $0.scope == "timeline.density.dominantThread"
+            })
     }
 
     func testTypedEventQueriesShareHalfOpenInstantAndOpenEndedSemantics() async throws {
         let (repository, url) = try makeSummaryRepository(
             extraSQL: """
-            INSERT INTO callstack VALUES (8, 1250, NULL, 2, 'open-null');
-            INSERT INTO callstack VALUES (9, 1260, -1, 2, 'open-negative');
-            INSERT INTO callstack VALUES (
-                10, 1900, 9223372036854775807, 2, 'oversized-positive'
-            );
-            INSERT INTO callstack VALUES (11, 900, 200, 2, 'pre-trace-positive');
-            INSERT INTO callstack VALUES (12, 0, 1500, 2, 'far-pre-trace-positive');
-            """
+                INSERT INTO callstack VALUES (8, 1250, NULL, 2, 'open-null');
+                INSERT INTO callstack VALUES (9, 1260, -1, 2, 'open-negative');
+                INSERT INTO callstack VALUES (
+                    10, 1900, 9223372036854775807, 2, 'oversized-positive'
+                );
+                INSERT INTO callstack VALUES (11, 900, 200, 2, 'pre-trace-positive');
+                INSERT INTO callstack VALUES (12, 0, 1500, 2, 'far-pre-trace-positive');
+                """
         )
         defer { try? FileManager.default.removeItem(at: url) }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
@@ -3921,23 +3986,23 @@ final class RepositoryTests: XCTestCase {
     func testTypedEventModelsPopulateEveryCompatibleOptionalField() async throws {
         let (repository, url) = try makeSummaryRepository(
             extraSQL: """
-            ALTER TABLE sched_slice ADD COLUMN end_state TEXT;
-            ALTER TABLE sched_slice ADD COLUMN priority INTEGER;
-            UPDATE sched_slice SET end_state = 'R', priority = 42 WHERE id = 1;
-            ALTER TABLE callstack ADD COLUMN cat TEXT;
-            ALTER TABLE callstack ADD COLUMN depth INTEGER;
-            ALTER TABLE callstack ADD COLUMN parent_id INTEGER;
-            ALTER TABLE callstack ADD COLUMN cookie INTEGER;
-            UPDATE callstack
-                SET cat = 'io', depth = 3, parent_id = 1, cookie = 99
-                WHERE id = 2;
-            ALTER TABLE measure ADD COLUMN dur INTEGER;
-            UPDATE measure SET dur = 25 WHERE filter_id = 1;
-            ALTER TABLE cpu_measure_filter ADD COLUMN unit TEXT;
-            ALTER TABLE process_measure_filter ADD COLUMN unit TEXT;
-            UPDATE cpu_measure_filter SET unit = 'cycles' WHERE id = 1;
-            UPDATE process_measure_filter SET unit = 'bytes' WHERE id = 2;
-            """
+                ALTER TABLE sched_slice ADD COLUMN end_state TEXT;
+                ALTER TABLE sched_slice ADD COLUMN priority INTEGER;
+                UPDATE sched_slice SET end_state = 'R', priority = 42 WHERE id = 1;
+                ALTER TABLE callstack ADD COLUMN cat TEXT;
+                ALTER TABLE callstack ADD COLUMN depth INTEGER;
+                ALTER TABLE callstack ADD COLUMN parent_id INTEGER;
+                ALTER TABLE callstack ADD COLUMN cookie INTEGER;
+                UPDATE callstack
+                    SET cat = 'io', depth = 3, parent_id = 1, cookie = 99
+                    WHERE id = 2;
+                ALTER TABLE measure ADD COLUMN dur INTEGER;
+                UPDATE measure SET dur = 25 WHERE filter_id = 1;
+                ALTER TABLE cpu_measure_filter ADD COLUMN unit TEXT;
+                ALTER TABLE process_measure_filter ADD COLUMN unit TEXT;
+                UPDATE cpu_measure_filter SET unit = 'cycles' WHERE id = 1;
+                UPDATE process_measure_filter SET unit = 'bytes' WHERE id = 2;
+                """
         )
         defer { try? FileManager.default.removeItem(at: url) }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
@@ -3987,18 +4052,18 @@ final class RepositoryTests: XCTestCase {
     func testWrongDynamicOptionalNumericStorageProducesTypedEventQuality() async throws {
         let (repository, url) = try makeSummaryRepository(
             extraSQL: """
-            ALTER TABLE callstack ADD COLUMN depth INTEGER;
-            ALTER TABLE callstack ADD COLUMN parent_id INTEGER;
-            ALTER TABLE callstack ADD COLUMN cookie INTEGER;
-            UPDATE thread_state SET cpu = 'bad-cpu' WHERE id = 3;
-            UPDATE callstack
-                SET depth = 'bad-depth', parent_id = 'bad-parent', cookie = 'bad-cookie'
-                WHERE id = 2;
-            ALTER TABLE measure ADD COLUMN dur INTEGER;
-            UPDATE measure SET dur = 'bad-duration' WHERE filter_id = 1;
-            ALTER TABLE cpu_measure_filter ADD COLUMN unit TEXT;
-            UPDATE cpu_measure_filter SET unit = X'FF' WHERE id = 1;
-            """
+                ALTER TABLE callstack ADD COLUMN depth INTEGER;
+                ALTER TABLE callstack ADD COLUMN parent_id INTEGER;
+                ALTER TABLE callstack ADD COLUMN cookie INTEGER;
+                UPDATE thread_state SET cpu = 'bad-cpu' WHERE id = 3;
+                UPDATE callstack
+                    SET depth = 'bad-depth', parent_id = 'bad-parent', cookie = 'bad-cookie'
+                    WHERE id = 2;
+                ALTER TABLE measure ADD COLUMN dur INTEGER;
+                UPDATE measure SET dur = 'bad-duration' WHERE filter_id = 1;
+                ALTER TABLE cpu_measure_filter ADD COLUMN unit TEXT;
+                UPDATE cpu_measure_filter SET unit = X'FF' WHERE id = 1;
+                """
         )
         defer { try? FileManager.default.removeItem(at: url) }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
@@ -4019,10 +4084,11 @@ final class RepositoryTests: XCTestCase {
         XCTAssertNil(states.items.first?.pid)
         XCTAssertNil(states.items.first?.tid)
         XCTAssertTrue(states.truncated)
-        XCTAssertTrue(states.dataQuality.issues.contains {
-            $0.category == .droppedValue && $0.scope == "thread_state.value"
-                && ($0.count ?? 0) >= 3
-        })
+        XCTAssertTrue(
+            states.dataQuality.issues.contains {
+                $0.category == .droppedValue && $0.scope == "thread_state.value"
+                    && ($0.count ?? 0) >= 3
+            })
 
         let slices = try await repository.slices(
             TraceSliceQuery(range: range, name: .exact("inside"), limit: 10, deadline: deadline)
@@ -4031,10 +4097,11 @@ final class RepositoryTests: XCTestCase {
         XCTAssertNil(slices.items.first?.parentEventKey)
         XCTAssertFalse(slices.items.first?.isAsync ?? true)
         XCTAssertTrue(slices.truncated)
-        XCTAssertTrue(slices.dataQuality.issues.contains {
-            $0.category == .droppedValue && $0.scope == "callstack.value"
-                && ($0.count ?? 0) >= 5
-        })
+        XCTAssertTrue(
+            slices.dataQuality.issues.contains {
+                $0.category == .droppedValue && $0.scope == "callstack.value"
+                    && ($0.count ?? 0) >= 5
+            })
 
         let counters = try await repository.counters(
             CounterQuery(range: range, cpu: 0, limit: 10, deadline: deadline)
@@ -4046,18 +4113,19 @@ final class RepositoryTests: XCTestCase {
             "an incompatible optional duration is dropped and retained as an instant"
         )
         XCTAssertTrue(counters.truncated)
-        XCTAssertTrue(counters.dataQuality.issues.contains {
-            $0.category == .droppedValue && $0.scope == "measure.optional"
-                && ($0.count ?? 0) == 2
-        })
+        XCTAssertTrue(
+            counters.dataQuality.issues.contains {
+                $0.category == .droppedValue && $0.scope == "measure.optional"
+                    && ($0.count ?? 0) == 2
+            })
     }
 
     func testTypedEventFiltersAreBoundEscapedOrderedAndLimited() async throws {
         let (repository, url) = try makeSummaryRepository(
             extraSQL: """
-            INSERT INTO callstack VALUES (4, 1300, 10, 2, '100% literal');
-            INSERT INTO callstack VALUES (5, 1300, 10, 2, '100x literal');
-            """
+                INSERT INTO callstack VALUES (4, 1300, 10, 2, '100% literal');
+                INSERT INTO callstack VALUES (5, 1300, 10, 2, '100x literal');
+                """
         )
         defer { try? FileManager.default.removeItem(at: url) }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
@@ -4137,17 +4205,18 @@ final class RepositoryTests: XCTestCase {
             ThreadStateQuery(range: range, limit: 10, deadline: deadline)
         )
         XCTAssertNil(unfiltered.items.first?.cpu)
-        XCTAssertTrue(unfiltered.dataQuality.issues.contains {
-            $0.category == .droppedValue && $0.scope == "thread_state.value"
-        })
+        XCTAssertTrue(
+            unfiltered.dataQuality.issues.contains {
+                $0.category == .droppedValue && $0.scope == "thread_state.value"
+            })
     }
 
     func testCounterQueriesAreCapabilityAwareScopedAndStable() async throws {
         let (repository, url) = try makeSummaryRepository(
             extraSQL: """
-            INSERT INTO process_measure_filter VALUES (3, '100% literal', 2);
-            INSERT INTO measure VALUES (1450, 3, 3);
-            """
+                INSERT INTO process_measure_filter VALUES (3, '100% literal', 2);
+                INSERT INTO measure VALUES (1450, 3, 3);
+                """
         )
         defer { try? FileManager.default.removeItem(at: url) }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
@@ -4201,15 +4270,15 @@ final class RepositoryTests: XCTestCase {
     func testCounterDurationUsesSharedIntersectionClampAndSentinelSemantics() async throws {
         let (repository, url) = try makeSummaryRepository(
             extraSQL: """
-            ALTER TABLE measure ADD COLUMN dur INTEGER;
-            DELETE FROM measure;
-            INSERT INTO measure VALUES (1050, 1, 1, 200);
-            INSERT INTO measure VALUES (1200, 2, 1, 0);
-            INSERT INTO measure VALUES (1300, 3, 1, NULL);
-            INSERT INTO measure VALUES (1400, 4, 1, -1);
-            INSERT INTO measure VALUES (1500, 5, 1, 9223372036854775807);
-            INSERT INTO measure VALUES (1600, 6, 1, 'bad-duration');
-            """
+                ALTER TABLE measure ADD COLUMN dur INTEGER;
+                DELETE FROM measure;
+                INSERT INTO measure VALUES (1050, 1, 1, 200);
+                INSERT INTO measure VALUES (1200, 2, 1, 0);
+                INSERT INTO measure VALUES (1300, 3, 1, NULL);
+                INSERT INTO measure VALUES (1400, 4, 1, -1);
+                INSERT INTO measure VALUES (1500, 5, 1, 9223372036854775807);
+                INSERT INTO measure VALUES (1600, 6, 1, 'bad-duration');
+                """
         )
         defer { try? FileManager.default.removeItem(at: url) }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
@@ -4246,23 +4315,25 @@ final class RepositoryTests: XCTestCase {
         XCTAssertEqual(byValue[5]?.durationNs, 500)
         XCTAssertEqual(byValue[6]?.durationNs, 0)
         XCTAssertTrue(full.truncated)
-        XCTAssertTrue(full.dataQuality.issues.contains {
-            $0.category == .clampedValue && $0.scope == "measure.dur" && $0.count == 1
-        })
-        XCTAssertTrue(full.dataQuality.issues.contains {
-            $0.category == .droppedValue && $0.scope == "measure.optional"
-                && $0.count == 1
-        })
+        XCTAssertTrue(
+            full.dataQuality.issues.contains {
+                $0.category == .clampedValue && $0.scope == "measure.dur" && $0.count == 1
+            })
+        XCTAssertTrue(
+            full.dataQuality.issues.contains {
+                $0.category == .droppedValue && $0.scope == "measure.optional"
+                    && $0.count == 1
+            })
     }
 
     func testCounterDensitySharesPositiveAndOpenEndedDurationIntersection() async throws {
         let (repository, url) = try makeSummaryRepository(
             extraSQL: """
-            ALTER TABLE measure ADD COLUMN dur INTEGER;
-            DELETE FROM measure;
-            INSERT INTO measure VALUES (1050, 11, 1, 200);
-            INSERT INTO measure VALUES (1050, 22, 2, -1);
-            """
+                ALTER TABLE measure ADD COLUMN dur INTEGER;
+                DELETE FROM measure;
+                INSERT INTO measure VALUES (1050, 11, 1, 200);
+                INSERT INTO measure VALUES (1050, 22, 2, -1);
+                """
         )
         defer { try? FileManager.default.removeItem(at: url) }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
@@ -4310,20 +4381,20 @@ final class RepositoryTests: XCTestCase {
     func testCounterDensityReportsInvalidDurationBeyondSemanticProbePrefix() async throws {
         let (repository, url) = try makeSummaryRepository(
             extraSQL: """
-            ALTER TABLE measure ADD COLUMN dur INTEGER;
-            DELETE FROM measure;
-            WITH RECURSIVE n(x) AS (
-                SELECT 1
-                UNION ALL
-                SELECT x + 1 FROM n WHERE x < 1024
-            )
-            INSERT INTO measure
-                SELECT 1000, x, 1, 0 FROM n;
-            INSERT INTO measure VALUES (1600, 11, 1, 'bad-cpu-duration');
-            INSERT INTO measure VALUES (1550, 33, 1, 9223372036854775807);
-            INSERT INTO measure VALUES (1650, 22, 2, 'bad-process-duration');
-            INSERT INTO measure VALUES (1575, 44, 2, 5000);
-            """
+                ALTER TABLE measure ADD COLUMN dur INTEGER;
+                DELETE FROM measure;
+                WITH RECURSIVE n(x) AS (
+                    SELECT 1
+                    UNION ALL
+                    SELECT x + 1 FROM n WHERE x < 1024
+                )
+                INSERT INTO measure
+                    SELECT 1000, x, 1, 0 FROM n;
+                INSERT INTO measure VALUES (1600, 11, 1, 'bad-cpu-duration');
+                INSERT INTO measure VALUES (1550, 33, 1, 9223372036854775807);
+                INSERT INTO measure VALUES (1650, 22, 2, 'bad-process-duration');
+                INSERT INTO measure VALUES (1575, 44, 2, 5000);
+                """
         )
         defer { try? FileManager.default.removeItem(at: url) }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
@@ -4346,20 +4417,23 @@ final class RepositoryTests: XCTestCase {
         )
         for result in [cpu, process] {
             XCTAssertEqual(result.buckets.reduce(0) { $0 + $1.eventCount }, 2)
-            XCTAssertTrue(result.dataQuality.issues.contains {
-                $0.category == .droppedValue
-                    && $0.scope == "timeline.counter.duration"
-                    && $0.count == 1
-            })
-            XCTAssertTrue(result.dataQuality.issues.contains {
-                $0.category == .clampedValue
-                    && $0.scope == "timeline.counter.duration"
-                    && $0.count == 1
-            })
-            XCTAssertTrue(result.dataQuality.issues.contains {
-                $0.category == .unavailableValue
-                    && $0.scope == "timeline.density.occupancy"
-            })
+            XCTAssertTrue(
+                result.dataQuality.issues.contains {
+                    $0.category == .droppedValue
+                        && $0.scope == "timeline.counter.duration"
+                        && $0.count == 1
+                })
+            XCTAssertTrue(
+                result.dataQuality.issues.contains {
+                    $0.category == .clampedValue
+                        && $0.scope == "timeline.counter.duration"
+                        && $0.count == 1
+                })
+            XCTAssertTrue(
+                result.dataQuality.issues.contains {
+                    $0.category == .unavailableValue
+                        && $0.scope == "timeline.density.occupancy"
+                })
             let machine = try CLIMachineDataQuality(result.dataQuality)
             XCTAssertEqual(
                 machine.warnings.filter {
@@ -4413,13 +4487,15 @@ final class RepositoryTests: XCTestCase {
         XCTAssertTrue(result.capabilityAvailable)
         XCTAssertLessThanOrEqual(result.buckets.count, 8)
         XCTAssertEqual(result.buckets.reduce(0) { $0 + $1.eventCount }, 1)
-        XCTAssertTrue(result.buckets.allSatisfy {
-            $0.occupiedNs == nil && $0.utilization == nil
-        })
-        XCTAssertTrue(result.dataQuality.issues.contains {
-            $0.category == .unavailableValue
-                && $0.scope == "timeline.density.occupancy"
-        })
+        XCTAssertTrue(
+            result.buckets.allSatisfy {
+                $0.occupiedNs == nil && $0.utilization == nil
+            })
+        XCTAssertTrue(
+            result.dataQuality.issues.contains {
+                $0.category == .unavailableValue
+                    && $0.scope == "timeline.density.occupancy"
+            })
         XCTAssertNoThrow(try CLIMachineDataQuality(result.dataQuality))
     }
 
@@ -4454,10 +4530,11 @@ final class RepositoryTests: XCTestCase {
         XCTAssertEqual(result.buckets.first?.range.startNs, 0)
         XCTAssertEqual(result.buckets.first?.eventCount, 1)
         XCTAssertNil(result.buckets.first?.dominant)
-        XCTAssertTrue(result.dataQuality.issues.contains {
-            $0.category == .clampedValue && $0.scope == "sched_slice.ts"
-                && $0.count == 1
-        })
+        XCTAssertTrue(
+            result.dataQuality.issues.contains {
+                $0.category == .clampedValue && $0.scope == "sched_slice.ts"
+                    && $0.count == 1
+            })
     }
 
     func testEventQueriesRespectCapabilityDeadlineAndCancellation() async throws {

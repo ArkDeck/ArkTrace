@@ -22,9 +22,12 @@ public final class TimelineNSView: NSView {
             // the window, so the same snapshot arrives here again and again.
             // Repainting for one is pure waste: a generation is the identity of
             // a rendered frame, so an unchanged one draws the same pixels.
-            guard previousRenderedIdentity != Self.renderIdentity(
-                current: snapshot, previous: previousSnapshot
-            ) else { return }
+            guard
+                previousRenderedIdentity
+                    != Self.renderIdentity(
+                        current: snapshot, previous: previousSnapshot
+                    )
+            else { return }
             densityPathCache = nil
             detailPathCache = nil
             needsDisplay = true
@@ -763,10 +766,18 @@ public final class TimelineNSView: NSView {
             // already zoom-to-selection aliases.
             let control = modifiers.contains(.control)
             switch (event.charactersIgnoringModifiers?.lowercased(), control) {
-            case (",", true): onAnnotationCommand?(.previousFlag); return
-            case (".", true): onAnnotationCommand?(.nextFlag); return
-            case ("[", true): onAnnotationCommand?(.previousMark); return
-            case ("]", true): onAnnotationCommand?(.nextMark); return
+            case (",", true):
+                onAnnotationCommand?(.previousFlag)
+                return
+            case (".", true):
+                onAnnotationCommand?(.nextFlag)
+                return
+            case ("[", true):
+                onAnnotationCommand?(.previousMark)
+                return
+            case ("]", true):
+                onAnnotationCommand?(.nextMark)
+                return
             case (",", false), (".", false):
                 onAnnotationCommand?(.scrollNearestFlagIntoView)
                 return
@@ -834,7 +845,8 @@ public final class TimelineNSView: NSView {
                 _ = moveEvent(by: 1)
             }
             guard let focusedEventKey,
-                currentFocusLocation()?.detail.eventKey == focusedEventKey else {
+                currentFocusLocation()?.detail.eventKey == focusedEventKey
+            else {
                 suppressAccessibilityNotifications = false
                 return false
             }
@@ -843,7 +855,8 @@ public final class TimelineNSView: NSView {
             suppressAccessibilityNotifications = false
             onSelectRange?(nil)
             onSelectEvent?(focusedEventKey)
-            let changed = previousFocusedEvent != self.focusedEventKey
+            let changed =
+                previousFocusedEvent != self.focusedEventKey
                 || previousFocusedTrack != focusedTrackID
                 || previousSelectedEvent != selectedEventKey
                 || previousSelection != selection
@@ -862,7 +875,8 @@ public final class TimelineNSView: NSView {
             onResetViewport()
             return true
         case .clearSelection:
-            let semanticValueChanged = selectedEventKey != nil || focusedEventKey != nil
+            let semanticValueChanged =
+                selectedEventKey != nil || focusedEventKey != nil
                 || focusedTrackID != nil || selection != nil
             guard semanticValueChanged else { return false }
             suppressAccessibilityNotifications = true
@@ -966,7 +980,8 @@ public final class TimelineNSView: NSView {
             // AppKit has always returned two colours here, but a crash is not
             // the right way to find out otherwise.
             let backgrounds = NSColor.alternatingContentBackgroundColors
-            let background = backgrounds.isEmpty
+            let background =
+                backgrounds.isEmpty
                 ? NSColor.windowBackgroundColor
                 : backgrounds[index % backgrounds.count]
             context.setFillColor(background.cgColor)
@@ -1314,8 +1329,9 @@ public final class TimelineNSView: NSView {
         if origin.x + size.width > bounds.maxX - 4 {
             origin.x = max(4, pointerLocation.x - 12 - size.width)
         }
-        origin.y = min(max(TimelineGeometry.rulerHeight + 2, origin.y),
-                       max(TimelineGeometry.rulerHeight + 2, bounds.maxY - size.height - 4))
+        origin.y = min(
+            max(TimelineGeometry.rulerHeight + 2, origin.y),
+            max(TimelineGeometry.rulerHeight + 2, bounds.maxY - size.height - 4))
         let frame = CGRect(origin: origin, size: size)
         context.saveGState()
         // `CGPath(roundedRect:…:transform:)` takes the transform as an
@@ -1481,7 +1497,8 @@ public final class TimelineNSView: NSView {
         atX x: CGFloat,
         context: CGContext
     ) {
-        let isActive = hoveredSelectionEndpoint == endpoint
+        let isActive =
+            hoveredSelectionEndpoint == endpoint
             || draggedSelectionEndpoint == endpoint
         let width: CGFloat = isActive ? 5 : 2
         let top = TimelineGeometry.rulerHeight
@@ -1591,7 +1608,7 @@ public final class TimelineNSView: NSView {
             guard bucket.startNs <= location.range.endNs,
                 location.range.startNs < bucket.endNs
                     || location.range.startNs == location.range.endNs
-                    && location.range.startNs == bucket.startNs
+                        && location.range.startNs == bucket.startNs
             else { continue }
             bucketStart = min(bucketStart ?? bucket.startNs, bucket.startNs)
             bucketEnd = max(bucketEnd ?? bucket.endNs, bucket.endNs)
@@ -1665,16 +1682,18 @@ public final class TimelineNSView: NSView {
     private func moveEvent(by delta: Int) -> Bool {
         guard let source = displayedSnapshot else { return false }
         let current = currentFocusLocation()
-        let trackIndex = current?.trackIndex
+        let trackIndex =
+            current?.trackIndex
             ?? source.tracks.firstIndex { track in
                 track.primitives.contains { $0.selectableEventKey != nil }
             }
         guard let trackIndex else { return false }
         let locations = focusLocations(in: trackIndex)
         guard !locations.isEmpty else { return false }
-        let index = current.flatMap { location in
-            locations.firstIndex { $0.detail.eventKey == location.detail.eventKey }
-        } ?? (delta < 0 ? locations.count : -1)
+        let index =
+            current.flatMap { location in
+                locations.firstIndex { $0.detail.eventKey == location.detail.eventKey }
+            } ?? (delta < 0 ? locations.count : -1)
         let target = min(max(0, index + delta), locations.count - 1)
         return setFocus(locations[target])
     }
@@ -1687,9 +1706,11 @@ public final class TimelineNSView: NSView {
             })
         }
         let locations = focusLocations(in: current.trackIndex)
-        guard let index = locations.firstIndex(where: {
-            $0.detail.eventKey == current.detail.eventKey
-        }) else { return false }
+        guard
+            let index = locations.firstIndex(where: {
+                $0.detail.eventKey == current.detail.eventKey
+            })
+        else { return false }
         return locations.indices.contains(index + delta)
     }
 
@@ -1701,7 +1722,8 @@ public final class TimelineNSView: NSView {
         while source.tracks.indices.contains(candidate) {
             let locations = focusLocations(in: candidate)
             if !locations.isEmpty {
-                let anchor = current?.detail.range.startNs
+                let anchor =
+                    current?.detail.range.startNs
                     ?? source.viewport.range.startNs
                 let nearest = locations.min {
                     distance($0.detail.range.startNs, anchor)
@@ -1729,20 +1751,25 @@ public final class TimelineNSView: NSView {
         guard let source = displayedSnapshot, let bounds = interactionBounds else { return nil }
         switch command {
         case .panBackward, .panForward:
-            let points = source.viewport.widthPoints * 0.1
+            let points =
+                source.viewport.widthPoints * 0.1
                 * (command == .panBackward ? -1 : 1)
             let delta = source.viewport.nanosecondDelta(forPoints: points)
-            guard let target = try? TimelineInteraction.pan(
-                range: source.viewport.range, deltaNs: delta, within: bounds
-            ), target != source.viewport.range else { return nil }
+            guard
+                let target = try? TimelineInteraction.pan(
+                    range: source.viewport.range, deltaNs: delta, within: bounds
+                ), target != source.viewport.range
+            else { return nil }
             return .panPoints(points, sourceViewport: source.viewport)
         case .zoomIn, .zoomOut, .zoomInAtPointer, .zoomOutAtPointer:
             let anchor = zoomAnchor(for: command, in: source)
             let scale = command == .zoomIn || command == .zoomInAtPointer ? 0.5 : 2.0
-            guard let target = try? TimelineInteraction.zoom(
-                range: source.viewport.range, anchorNs: anchor,
-                scale: scale, within: bounds
-            ), target != source.viewport.range else { return nil }
+            guard
+                let target = try? TimelineInteraction.zoom(
+                    range: source.viewport.range, anchorNs: anchor,
+                    scale: scale, within: bounds
+                ), target != source.viewport.range
+            else { return nil }
             return .zoom(anchorNs: anchor, scale: scale, sourceViewport: source.viewport)
         default:
             return nil
@@ -1791,8 +1818,9 @@ public final class TimelineNSView: NSView {
         _ location: FocusLocation,
         notifyAccessibility: Bool = true
     ) -> Bool {
-        guard focusedEventKey != location.detail.eventKey
-            || focusedTrackID != location.detail.trackID
+        guard
+            focusedEventKey != location.detail.eventKey
+                || focusedTrackID != location.detail.trackID
         else { return false }
         focusedEventKey = location.detail.eventKey
         focusedTrackID = location.detail.trackID
@@ -1894,8 +1922,9 @@ public final class TimelineNSView: NSView {
         if viewportIntent(for: .zoomOut) != nil, onViewportIntent != nil {
             actions.append(accessibilityAction("Zoom out", .zoomOut))
         }
-        if hasEvents && (focusedEventKey == nil || focusedEventKey != selectedEventKey
-            || selection != nil)
+        if hasEvents
+            && (focusedEventKey == nil || focusedEventKey != selectedEventKey
+                || selection != nil)
         {
             actions.append(accessibilityAction("Select focused event", .selectFocusedEvent))
         }
@@ -1941,7 +1970,8 @@ public final class TimelineNSView: NSView {
             if let cpu = inspector.cpu { fields.append("CPU \(cpu)") }
             return fields.joined(separator: ", ")
         }
-        return "event \(detail.eventKey.table.rawValue) \(detail.eventKey.rowID), start \(timeLabel(detail.range.startNs)), duration \(timeLabel(detail.range.durationNs))"
+        return
+            "event \(detail.eventKey.table.rawValue) \(detail.eventKey.rowID), start \(timeLabel(detail.range.startNs)), duration \(timeLabel(detail.range.durationNs))"
     }
 
     private static func visualStyle(for category: String?) -> DetailVisualStyle {
@@ -2049,11 +2079,9 @@ public struct TimelineView: NSViewRepresentable {
         onSelectRange: @escaping @MainActor (TraceTimeRange?) -> Void = { _ in },
         onCreateFlag: @escaping @MainActor (Int64) -> Void = { _ in },
         onSelectFlag: @escaping @MainActor (TimelineFlagHit) -> Void = { _ in },
-        onAnnotationCommand: @escaping @MainActor (TimelineAnnotationCommand) -> Void
-            = { _ in },
+        onAnnotationCommand: @escaping @MainActor (TimelineAnnotationCommand) -> Void = { _ in },
         onViewportIntent: @escaping @MainActor (TimelineViewportIntent) -> Void = { _ in },
-        onVisibleRegionChange: @escaping @MainActor (Double, Double) -> Void
-            = { _, _ in },
+        onVisibleRegionChange: @escaping @MainActor (Double, Double) -> Void = { _, _ in },
         onZoomSelection: @escaping @MainActor () -> Void = {},
         onResetViewport: @escaping @MainActor () -> Void = {}
     ) {

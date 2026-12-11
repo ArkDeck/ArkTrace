@@ -286,7 +286,8 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         }
         let isShowing = detail.isInspectorVisible
         let dock = detail.inspectorDock
-        let title = isShowing
+        let title =
+            isShowing
             ? String(localized: "Hide Inspector", comment: "Button that collapses the Inspector pane.")
             : String(localized: "Show Inspector", comment: "Button that restores the Inspector pane.")
         inspectorToggleButton.isEnabled = true
@@ -436,13 +437,15 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSWindo
         switch menuItem.action {
         case #selector(toggleSidebarPane(_:)):
             guard let split = splitController else { return false }
-            menuItem.title = split.isSidebarCollapsed
+            menuItem.title =
+                split.isSidebarCollapsed
                 ? String(localized: "Show Sidebar")
                 : String(localized: "Hide Sidebar")
             return true
         case #selector(toggleInspectorPane(_:)):
             guard let detail = splitController?.detailSplitController else { return false }
-            menuItem.title = detail.isInspectorVisible
+            menuItem.title =
+                detail.isInspectorVisible
                 ? String(localized: "Hide Inspector", comment: "Button that collapses the Inspector pane.")
                 : String(localized: "Show Inspector", comment: "Button that restores the Inspector pane.")
             return true
@@ -540,10 +543,12 @@ private final class TraceFileDropContainerView: NSView {
     }
 
     private func firstDroppedFileURL(from draggingInfo: any NSDraggingInfo) -> URL? {
-        guard let urls = draggingInfo.draggingPasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL] else {
+        guard
+            let urls = draggingInfo.draggingPasteboard.readObjects(
+                forClasses: [NSURL.self],
+                options: [.urlReadingFileURLsOnly: true]
+            ) as? [URL]
+        else {
             return nil
         }
         return urls.first(where: \.isFileURL)

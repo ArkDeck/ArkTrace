@@ -195,7 +195,8 @@ package struct TraceSummaryEngine: Sendable {
                     timerTask.cancel()
                     let operationResult = await operationTask.value
                     if case .failure(let operationError) = operationResult,
-                       (operationError as? ArkTraceError)?.isOwnershipCleanupFailure == true {
+                        (operationError as? ArkTraceError)?.isOwnershipCleanupFailure == true
+                    {
                         throw operationError
                     }
                     try Self.checkBoundary(deadline)

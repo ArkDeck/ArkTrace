@@ -416,7 +416,11 @@ final class TraceCaptureControllerTests: XCTestCase {
         let phase = controller.phase
         let changed = expectation(description: "late progress must not change \(phase)")
         changed.isInverted = true
-        withObservationTracking { _ = controller.phase } onChange: { changed.fulfill() }
+        withObservationTracking {
+            _ = controller.phase
+        } onChange: {
+            changed.fulfill()
+        }
         progress(.recording)
         progress(.transferring)
         await fulfillment(of: [changed], timeout: 0.05)
@@ -440,7 +444,12 @@ final class TraceCaptureControllerTests: XCTestCase {
                 return request.destinationURL
             }
         )
-        defer { completion.withLock { $0?.resume(); $0 = nil } }
+        defer {
+            completion.withLock {
+                $0?.resume()
+                $0 = nil
+            }
+        }
         controller.refreshDevices()
         try await waitForPhase(.ready, in: controller)
         controller.startCapture(to: URL(filePath: "/tmp/cancelled.htrace")) { _ in
@@ -450,7 +459,10 @@ final class TraceCaptureControllerTests: XCTestCase {
         let progress = try XCTUnwrap(progressSlot.withLock { $0 })
         controller.cancelCapture()
         await assertLateProgressIsIgnored(in: controller, progress: progress)
-        completion.withLock { $0?.resume(); $0 = nil }
+        completion.withLock {
+            $0?.resume()
+            $0 = nil
+        }
         try await waitForPhase(.cancelled, in: controller)
         await assertLateProgressIsIgnored(in: controller, progress: progress)
     }
