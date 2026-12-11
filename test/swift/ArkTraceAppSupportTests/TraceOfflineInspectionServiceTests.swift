@@ -1,9 +1,10 @@
-@testable import ArkTraceAppSupport
 import ArkTraceCore
 import Foundation
 import OSLog
 import Synchronization
 import XCTest
+
+@testable import ArkTraceAppSupport
 
 final class TraceOfflineInspectionServiceTests: XCTestCase {
     func testSharedRustMigrationQualityVectorsAgainstSwiftOracle() throws {
@@ -214,30 +215,34 @@ final class TraceOfflineInspectionServiceTests: XCTestCase {
             dataQuality: TraceDataQuality()
         )
 
-        XCTAssertThrowsError(try TraceOfflineInspectionReport(
-            parsed: parsed,
-            metadata: metadata,
-            expectedSourceSHA256: sourceSHA,
-            expectedSourceByteCount: 2_048
-        )) {
+        XCTAssertThrowsError(
+            try TraceOfflineInspectionReport(
+                parsed: parsed,
+                metadata: metadata,
+                expectedSourceSHA256: sourceSHA,
+                expectedSourceByteCount: 2_048
+            )
+        ) {
             XCTAssertEqual(($0 as? ArkTraceError)?.code, .traceDatabaseInvalid)
             XCTAssertEqual(($0 as? ArkTraceError)?.details["reason"], "sourceBindingMismatch")
         }
-        XCTAssertThrowsError(try TraceOfflineInspectionReport(
-            parsed: parsed,
-            metadata: TraceMetadata(
-                traceSHA256: sourceSHA,
-                sourceByteCount: 2_048,
-                durationNs: 1_000,
-                sourceFormat: "htrace",
-                parser: parserIdentity(),
-                schemaFingerprint: preparation.schemaFingerprint,
-                capabilities: metadata.capabilities,
-                dataQuality: TraceDataQuality()
-            ),
-            expectedSourceSHA256: String(repeating: "4", count: 64),
-            expectedSourceByteCount: 2_048
-        )) {
+        XCTAssertThrowsError(
+            try TraceOfflineInspectionReport(
+                parsed: parsed,
+                metadata: TraceMetadata(
+                    traceSHA256: sourceSHA,
+                    sourceByteCount: 2_048,
+                    durationNs: 1_000,
+                    sourceFormat: "htrace",
+                    parser: parserIdentity(),
+                    schemaFingerprint: preparation.schemaFingerprint,
+                    capabilities: metadata.capabilities,
+                    dataQuality: TraceDataQuality()
+                ),
+                expectedSourceSHA256: String(repeating: "4", count: 64),
+                expectedSourceByteCount: 2_048
+            )
+        ) {
             XCTAssertEqual(($0 as? ArkTraceError)?.code, .traceDatabaseInvalid)
         }
     }
@@ -281,12 +286,14 @@ final class TraceOfflineInspectionServiceTests: XCTestCase {
         for issue in invalidIssues {
             let fixture = matchingFixture(quality: TraceDataQuality(issues: [issue]))
 
-            XCTAssertThrowsError(try TraceOfflineInspectionReport(
-                parsed: fixture.parsed,
-                metadata: fixture.metadata,
-                expectedSourceSHA256: fixture.parsed.sourceSHA256,
-                expectedSourceByteCount: fixture.parsed.sourceByteCount
-            )) {
+            XCTAssertThrowsError(
+                try TraceOfflineInspectionReport(
+                    parsed: fixture.parsed,
+                    metadata: fixture.metadata,
+                    expectedSourceSHA256: fixture.parsed.sourceSHA256,
+                    expectedSourceByteCount: fixture.parsed.sourceByteCount
+                )
+            ) {
                 XCTAssertEqual(($0 as? ArkTraceError)?.code, .traceDatabaseInvalid)
                 XCTAssertEqual(
                     ($0 as? ArkTraceError)?.details["reason"],

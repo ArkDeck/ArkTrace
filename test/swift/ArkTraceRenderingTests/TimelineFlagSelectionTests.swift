@@ -1,7 +1,8 @@
 import AppKit
 import ArkTraceCore
-@testable import ArkTraceRendering
 import XCTest
+
+@testable import ArkTraceRendering
 
 /// Naming a flag where it stands: the ruler press has to find the pennant that
 /// is already there instead of stacking a second flag on top of it.

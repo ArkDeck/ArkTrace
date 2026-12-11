@@ -259,14 +259,16 @@ package actor TraceSession {
                 repositoryTask.cancel()
             }
             try Task.checkCancellation()
-            guard TraceContentAddressedCache.readyHandoffMatches(
-                directory: directory,
-                expectedURL: directory.url,
-                databaseURL: parsed.databaseURL,
-                databaseFileIdentity: opened.0.databaseFileIdentity,
-                metadataURL: parsed.metadataSidecarURL,
-                metadataFileIdentity: opened.1
-            ) else {
+            guard
+                TraceContentAddressedCache.readyHandoffMatches(
+                    directory: directory,
+                    expectedURL: directory.url,
+                    databaseURL: parsed.databaseURL,
+                    databaseFileIdentity: opened.0.databaseFileIdentity,
+                    metadataURL: parsed.metadataSidecarURL,
+                    metadataFileIdentity: opened.1
+                )
+            else {
                 throw ArkTraceError(
                     code: .traceDatabaseInvalid,
                     stage: .openingDatabase,
@@ -348,10 +350,11 @@ package actor TraceSession {
         sidecar: TraceDatabaseMetadataSidecar,
         fileIdentity: TraceDatabaseFileIdentity
     ) {
-        guard let snapshot = try readBoundedRegularFileSnapshot(
-            at: parsed.metadataSidecarURL,
-            maximumByteCount: 4_096
-        ),
+        guard
+            let snapshot = try readBoundedRegularFileSnapshot(
+                at: parsed.metadataSidecarURL,
+                maximumByteCount: 4_096
+            ),
             let sidecar = try? JSONDecoder().decode(
                 TraceDatabaseMetadataSidecar.self,
                 from: snapshot.data

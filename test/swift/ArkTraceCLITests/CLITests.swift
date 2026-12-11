@@ -95,12 +95,14 @@ final class CLITests: XCTestCase {
         XCTAssertTrue(invocation.options.json)
         XCTAssertTrue(invocation.options.pretty)
         XCTAssertTrue(invocation.options.noCache)
-        XCTAssertEqual(invocation.options.limits, try CLILimits(
-            timeoutMs: 100,
-            maxRows: 5,
-            maxEvents: 6,
-            maxOutputBytes: 1_024
-        ))
+        XCTAssertEqual(
+            invocation.options.limits,
+            try CLILimits(
+                timeoutMs: 100,
+                maxRows: 5,
+                maxEvents: 6,
+                maxOutputBytes: 1_024
+            ))
         XCTAssertEqual(invocation.options.traceStreamerURL?.path, "/tmp/trace_streamer")
         XCTAssertEqual(
             invocation.command,
@@ -109,12 +111,13 @@ final class CLITests: XCTestCase {
     }
 
     func testLimitBoundariesAndPrettyCombinationAreValidated() throws {
-        XCTAssertNoThrow(try CLILimits(
-            timeoutMs: 120_000,
-            maxRows: 100_000,
-            maxEvents: 100_000,
-            maxOutputBytes: 64 * 1_024 * 1_024
-        ))
+        XCTAssertNoThrow(
+            try CLILimits(
+                timeoutMs: 120_000,
+                maxRows: 100_000,
+                maxEvents: 100_000,
+                maxOutputBytes: 64 * 1_024 * 1_024
+            ))
         for arguments in [
             ["--timeout-ms", "99", "inspect", "trace"],
             ["--max-rows", "100001", "inspect", "trace"],
@@ -129,9 +132,11 @@ final class CLITests: XCTestCase {
     }
 
     func testDeveloperOverrideRequiresAbsolutePathAndStillUsesPinnedIdentityValidation() async throws {
-        XCTAssertThrowsError(try CLIArgumentParser().parse([
-            "--trace-streamer", "relative/parser", "doctor",
-        ])) { error in
+        XCTAssertThrowsError(
+            try CLIArgumentParser().parse([
+                "--trace-streamer", "relative/parser", "doctor",
+            ])
+        ) { error in
             XCTAssertEqual((error as? ArkTraceError)?.code, .invalidArgument)
         }
 
@@ -202,15 +207,17 @@ final class CLITests: XCTestCase {
             processKey: ProcessKey(ipid: -7), threadKey: ThreadKey(itid: -9),
             name: "work", nameMatch: .prefix, minimumDurationNs: 2, depth: 1
         )
-        XCTAssertEqual(query.command, .query(
-            trace: "trace",
-            options: CLIQueryOptions(
-                view: .slices,
-                range: try TraceTimeRange.query(startNs: 10, endNs: 20),
-                filters: queryFilters,
-                limit: 3
-            )
-        ))
+        XCTAssertEqual(
+            query.command,
+            .query(
+                trace: "trace",
+                options: CLIQueryOptions(
+                    view: .slices,
+                    range: try TraceTimeRange.query(startNs: 10, endNs: 20),
+                    filters: queryFilters,
+                    limit: 3
+                )
+            ))
         let queryEcho = try query.machineRequest()
         XCTAssertEqual(queryEcho.command, "query")
         XCTAssertEqual(queryEcho.parameters["view"], .string("slices"))
@@ -222,17 +229,19 @@ final class CLITests: XCTestCase {
             "--window-ms", "2", "--pid", "42",
         ])
         let contextFilters = try TraceAgentQueryFilters(pid: 42)
-        XCTAssertEqual(context.command, .context(
-            trace: "trace",
-            options: CLIContextOptions(
-                time: .timestamp(
-                    timestampNs: 5_000_000,
-                    windowBeforeNs: 2_000_000,
-                    windowAfterNs: 2_000_000
-                ),
-                filters: contextFilters
-            )
-        ))
+        XCTAssertEqual(
+            context.command,
+            .context(
+                trace: "trace",
+                options: CLIContextOptions(
+                    time: .timestamp(
+                        timestampNs: 5_000_000,
+                        windowBeforeNs: 2_000_000,
+                        windowAfterNs: 2_000_000
+                    ),
+                    filters: contextFilters
+                )
+            ))
         let contextEcho = try context.machineRequest()
         XCTAssertEqual(contextEcho.parameters["timestampNs"], .int64(5_000_000))
         XCTAssertEqual(contextEcho.parameters["windowBeforeNs"], .int64(2_000_000))
@@ -246,16 +255,18 @@ final class CLITests: XCTestCase {
             "--limit", "5",
         ])
         let analysisFilters = try TraceAgentQueryFilters(threadKey: ThreadKey(itid: -11))
-        XCTAssertEqual(analyze.command, .analyze(
-            trace: "trace",
-            options: CLIAnalyzeOptions(
-                kind: .hotIntervals,
-                range: try TraceTimeRange.query(startNs: 1, endNs: 100),
-                filters: analysisFilters,
-                thresholdNs: 8,
-                limit: 5
-            )
-        ))
+        XCTAssertEqual(
+            analyze.command,
+            .analyze(
+                trace: "trace",
+                options: CLIAnalyzeOptions(
+                    kind: .hotIntervals,
+                    range: try TraceTimeRange.query(startNs: 1, endNs: 100),
+                    filters: analysisFilters,
+                    thresholdNs: 8,
+                    limit: 5
+                )
+            ))
         let analyzeEcho = try analyze.machineRequest()
         XCTAssertEqual(analyzeEcho.parameters["kind"], .string("hot-intervals"))
         XCTAssertEqual(analyzeEcho.parameters["threadKey"], .int64(-11))
@@ -265,16 +276,26 @@ final class CLITests: XCTestCase {
         let invalid: [[String]] = [
             ["query", "trace", "--view", "unknown", "--start-ns", "1", "--end-ns", "2"],
             ["query", "trace", "--view", "slices", "--start-ns", "1"],
-            ["--max-events", "2", "query", "trace", "--view", "slices",
-             "--start-ns", "1", "--end-ns", "2", "--limit", "3"],
-            ["query", "trace", "--view", "slices", "--start-ns", "1",
-             "--end-ns", "2", "--process-key", "0"],
-            ["query", "trace", "--view", "slices", "--start-ns", "1",
-             "--end-ns", "2", "--cpu", "0"],
-            ["context", "trace", "--timestamp-ns", "1", "--window-ms", "1",
-             "--start-ns", "0", "--end-ns", "2"],
-            ["context", "trace", "--timestamp-ns", "1", "--window-ms",
-             String(Int64.max)],
+            [
+                "--max-events", "2", "query", "trace", "--view", "slices",
+                "--start-ns", "1", "--end-ns", "2", "--limit", "3",
+            ],
+            [
+                "query", "trace", "--view", "slices", "--start-ns", "1",
+                "--end-ns", "2", "--process-key", "0",
+            ],
+            [
+                "query", "trace", "--view", "slices", "--start-ns", "1",
+                "--end-ns", "2", "--cpu", "0",
+            ],
+            [
+                "context", "trace", "--timestamp-ns", "1", "--window-ms", "1",
+                "--start-ns", "0", "--end-ns", "2",
+            ],
+            [
+                "context", "trace", "--timestamp-ns", "1", "--window-ms",
+                String(Int64.max),
+            ],
             ["analyze", "trace", "--kind", "cpu", "--cpu", "1"],
             ["analyze", "trace", "--kind", "slices", "--start-ns", "1"],
             ["analyze", "trace", "--kind", "unknown"],
@@ -329,11 +350,13 @@ final class CLITests: XCTestCase {
                 to: temporary.appending(path: String(file.resourcePath.dropFirst("LICENSES/".count)))
             )
         }
-        let missing = temporary.appending(path: String(try XCTUnwrap(licenseFiles.first).resourcePath.dropFirst("LICENSES/".count)))
+        let missing = temporary.appending(
+            path: String(try XCTUnwrap(licenseFiles.first).resourcePath.dropFirst("LICENSES/".count)))
         try FileManager.default.removeItem(at: missing)
-        XCTAssertThrowsError(try CLILicenseResources.verifiedLicenseFiles(
-            inventoryData: inventory, licenseDirectoryURL: temporary
-        ))
+        XCTAssertThrowsError(
+            try CLILicenseResources.verifiedLicenseFiles(
+                inventoryData: inventory, licenseDirectoryURL: temporary
+            ))
 
         for file in licenseFiles {
             try file.data.write(
@@ -344,9 +367,10 @@ final class CLITests: XCTestCase {
         try Data("undeclared\n".utf8).write(
             to: temporary.appending(path: "unexpected.txt")
         )
-        XCTAssertThrowsError(try CLILicenseResources.verifiedLicenseFiles(
-            inventoryData: inventory, licenseDirectoryURL: temporary
-        ))
+        XCTAssertThrowsError(
+            try CLILicenseResources.verifiedLicenseFiles(
+                inventoryData: inventory, licenseDirectoryURL: temporary
+            ))
         try FileManager.default.removeItem(
             at: temporary.appending(path: "unexpected.txt")
         )
@@ -366,10 +390,11 @@ final class CLITests: XCTestCase {
         }
         let linkedParent = ancestorRoot.appending(path: "linked", directoryHint: .isDirectory)
         try FileManager.default.createSymbolicLink(at: linkedParent, withDestinationURL: realParent)
-        XCTAssertThrowsError(try CLILicenseResources.verifiedLicenseFiles(
-            inventoryData: inventory,
-            licenseDirectoryURL: linkedParent.appending(path: "LICENSES")
-        ))
+        XCTAssertThrowsError(
+            try CLILicenseResources.verifiedLicenseFiles(
+                inventoryData: inventory,
+                licenseDirectoryURL: linkedParent.appending(path: "LICENSES")
+            ))
 
         let noticeURL = ancestorRoot.appending(path: "THIRD_PARTY_NOTICES.md")
         try notice.write(to: noticeURL)
@@ -379,13 +404,15 @@ final class CLITests: XCTestCase {
         try driftedNotice.write(to: noticeURL, options: .atomic)
         XCTAssertThrowsError(try CLILicenseResources.noticeData(resourceURL: noticeURL))
         try Data("drift\n".utf8).write(to: missing)
-        XCTAssertThrowsError(try CLILicenseResources.verifiedLicenseFiles(
-            inventoryData: inventory, licenseDirectoryURL: temporary
-        ))
+        XCTAssertThrowsError(
+            try CLILicenseResources.verifiedLicenseFiles(
+                inventoryData: inventory, licenseDirectoryURL: temporary
+            ))
 
         let installPrefix = ancestorRoot.appending(path: "install", directoryHint: .isDirectory)
         let installBin = installPrefix.appending(path: "bin", directoryHint: .isDirectory)
-        let installShare = installPrefix
+        let installShare =
+            installPrefix
             .appending(path: "share", directoryHint: .isDirectory)
             .appending(path: "arktrace", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(
@@ -402,10 +429,11 @@ final class CLITests: XCTestCase {
         XCTAssertEqual(installedRoot, installShare.resolvingSymlinksInPath().standardizedFileURL)
         let rawRelease = installPrefix.appending(path: "release", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: rawRelease, withIntermediateDirectories: true)
-        XCTAssertThrowsError(try CLIResourceLocator.productionRoot(
-            bundleURL: unavailableBundle,
-            executableURL: rawRelease.appending(path: "arktrace")
-        ))
+        XCTAssertThrowsError(
+            try CLIResourceLocator.productionRoot(
+                bundleURL: unavailableBundle,
+                executableURL: rawRelease.appending(path: "arktrace")
+            ))
 
         let executor = RecordingExecutor()
         let application = CLIApplication(executor: executor)
@@ -531,10 +559,11 @@ final class CLITests: XCTestCase {
     }
 
     func testApplicationUsesInjectedWriterAndExecutorWithoutContamination() async {
-        let executor = RecordingExecutor(output: CLICommandOutput(
-            stdout: Data("result\n".utf8),
-            stderr: Data("diagnostic\n".utf8)
-        ))
+        let executor = RecordingExecutor(
+            output: CLICommandOutput(
+                stdout: Data("result\n".utf8),
+                stderr: Data("diagnostic\n".utf8)
+            ))
         let writer = MemoryWriter()
         let status = await CLIApplication(executor: executor).run(
             arguments: ["inspect", "trace"],
@@ -549,21 +578,25 @@ final class CLITests: XCTestCase {
 
     func testApplicationMapsTypedCancellationAndInternalWriterFailure() async {
         let cancelledWriter = MemoryWriter()
-        let cancelledStatus = await CLIApplication(executor: ThrowingExecutor(
-            error: ArkTraceError(
-                code: .cancelled,
-                stage: .querying,
-                message: "cancelled",
-                retryable: true
+        let cancelledStatus = await CLIApplication(
+            executor: ThrowingExecutor(
+                error: ArkTraceError(
+                    code: .cancelled,
+                    stage: .querying,
+                    message: "cancelled",
+                    retryable: true
+                )
             )
-        )).run(arguments: ["inspect", "trace"], writer: cancelledWriter)
+        ).run(arguments: ["inspect", "trace"], writer: cancelledWriter)
         XCTAssertEqual(cancelledStatus, 8)
         XCTAssertEqual(cancelledWriter.stdoutString, "")
         XCTAssertEqual(cancelledWriter.stderrString, "error: CANCELLED: cancelled\n")
 
-        let writerStatus = await CLIApplication(executor: RecordingExecutor(
-            output: CLICommandOutput(stdout: Data("x".utf8))
-        )).run(arguments: ["inspect", "trace"], writer: FailingWriter())
+        let writerStatus = await CLIApplication(
+            executor: RecordingExecutor(
+                output: CLICommandOutput(stdout: Data("x".utf8))
+            )
+        ).run(arguments: ["inspect", "trace"], writer: FailingWriter())
         XCTAssertEqual(writerStatus, 9)
     }
 
@@ -585,7 +618,10 @@ final class CLITests: XCTestCase {
     }
 
     func testMachineEncodingIsDeterministicAndSeparateFromHumanRendering() throws {
-        struct Value: Codable, Equatable { let z: Int; let a: String }
+        struct Value: Codable, Equatable {
+            let z: Int
+            let a: String
+        }
         let value = Value(z: 2, a: "one")
         let compact = try CLIMachineEncoder().encode(value, pretty: false, maximumBytes: Int.max)
         XCTAssertEqual(compact, try CLIMachineEncoder().encode(value, pretty: false, maximumBytes: Int.max))

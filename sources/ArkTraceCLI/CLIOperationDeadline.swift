@@ -104,7 +104,8 @@ enum CLIOperationDeadline {
                     // joins that work and gives a cleanup failure priority.
                     let operationResult = await operationTask.value
                     if case .failure(let operationError) = operationResult,
-                       isCleanupFailure(operationError) {
+                        isCleanupFailure(operationError)
+                    {
                         throw operationError
                     }
                     // The operation may fail after the absolute deadline while

@@ -34,11 +34,14 @@ expect "dependabot config skips every compile lane" "$docs_only" \
 
 expect "docs-only change skips every compile lane" "$docs_only" \
     'docs/design/DESIGN.md
-docs/design/SPECIFICATION.md'
+docs/guides/CLI.md'
 
-expect "openspec-only change skips every compile lane" "$docs_only" \
-    'openspec/project.md
-openspec/changes/chg-2026-002-macos-pure-swift-convergence/proposal.md'
+expect "swift-format config or runner selects SwiftPM and app lanes" \
+    'lane_swiftpm=true
+lane_app=true
+lane_contracts=false' \
+    '.swift-format
+hack/lint_swift_format.sh'
 
 expect "api documentation skips every compile lane" "$docs_only" \
     'api/README.md'
@@ -149,19 +152,25 @@ lane_contracts=true' \
     'api/arkdeck-contract.json
 api/time-range-vectors.json'
 
-expect "contract verifier scripts select the contract lane" \
+expect "contract and architecture verifier scripts select the contract lane" \
     'lane_swiftpm=false
 lane_app=false
 lane_contracts=true' \
     'hack/verify_arkdeck_contract.py
 hack/verify_migration_contracts.py
-hack/test_migration_contracts.py'
+hack/test_migration_contracts.py
+hack/verify_architecture_lint.py
+hack/test_architecture_lint.py'
 
-expect "phase6 scenario doc feeds the phase6 gate" \
+expect "justfile selects the contract lane" \
     'lane_swiftpm=false
 lane_app=false
 lane_contracts=true' \
-    'docs/archive/PHASE_6_SCENARIO.md'
+    'justfile'
+
+expect "unrecognized docs path fails closed to every lane" "$all_lanes" \
+    'docs/legacy/OLD_PROCESS.md'
+
 
 expect "workflow change fails closed to every lane" "$all_lanes" \
     '.github/workflows/ci.yml'

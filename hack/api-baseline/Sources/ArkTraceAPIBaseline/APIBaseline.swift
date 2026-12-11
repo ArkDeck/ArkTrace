@@ -77,8 +77,12 @@ private func pinAppSupportSurface(
         _ = backup.status.rawValue
         _ = backup.directory
         backup.receipt.map { receipt in
-            _ = receipt.backupIdentifier; _ = receipt.documentSHA256; _ = receipt.documentByteCount
-            _ = receipt.flagCount; _ = receipt.persistentMarkCount; _ = receipt.favoriteTrackCount
+            _ = receipt.backupIdentifier
+            _ = receipt.documentSHA256
+            _ = receipt.documentByteCount
+            _ = receipt.flagCount
+            _ = receipt.persistentMarkCount
+            _ = receipt.favoriteTrackCount
         }
     }
     _ = controller.cacheHit
@@ -317,9 +321,11 @@ private func pinCoreSurface(inspector: TraceEventInspector) throws {
     let range = try TraceTimeRange.query(startNs: 0, endNs: 1)
     _ = range.durationNs
 
-    for stage in [TraceLoadingStage.preparing, .hashing, .cacheLookup, .parsing,
-                  .validating, .indexing, .openingDatabase, .ready, .failed,
-                  .cancelled] {
+    for stage in [
+        TraceLoadingStage.preparing, .hashing, .cacheLookup, .parsing,
+        .validating, .indexing, .openingDatabase, .ready, .failed,
+        .cancelled,
+    ] {
         _ = stage
     }
 

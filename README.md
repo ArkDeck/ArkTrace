@@ -24,10 +24,10 @@ ArkTrace is part of the [ArkDeck organization](https://github.com/ArkDeck). [Ark
 
 ArkTrace is in development. There are no tagged releases or published packages; build from source.
 
-- The pure Swift product (app, CLI and libraries) has completed its phase 0–7 verification gates, including a closed debug loop on a DAYU 200 board. The task index is [docs/archive/TASKS.md](docs/archive/TASKS.md) and the final report is [docs/archive/PHASE_6_VERIFICATION.md](docs/archive/PHASE_6_VERIFICATION.md).
+- The pure Swift product (app, CLI and libraries) has completed its release verification gates, including a closed debug loop on a DAYU 200 board (`hack/test_phase6.sh`).
 - ArkTrace targets Apple silicon Macs running macOS 26 or later (Swift 6.4 / Swift language mode 6).
 
-Known limitations: capture requires an OpenHarmony SDK `hdc`, a connected device and device-side `hiprofiler_cmd`. The viewer does not draw irq / hilog / syscall lanes (those tables are empty in every real capture checked so far), does not offer user-defined colour themes, and its range statistics have no min/avg/max percentiles yet — see [docs/archive/UPSTREAM_ALIGNMENT_AUDIT.md](docs/archive/UPSTREAM_ALIGNMENT_AUDIT.md) §10. The CLI and the ArkDeck analyzer are host-only and have no device authority. Distribution artifacts signed before the macOS 26 baseline were built against macOS 14 and are kept only as historical evidence.
+Known limitations: capture requires an OpenHarmony SDK `hdc`, a connected device and device-side `hiprofiler_cmd`. The viewer does not draw irq / hilog / syscall lanes (those tables are empty in every real capture checked so far), does not offer user-defined colour themes, and its range statistics have no min/avg/max percentiles yet. The CLI and the ArkDeck analyzer are host-only and have no device authority. Distribution artifacts signed before the macOS 26 baseline were built against macOS 14 and are kept only as historical evidence.
 
 ## Features
 
@@ -195,11 +195,10 @@ ArkTrace does not rewrite the parser; it reuses the pinned upstream TraceStreame
 | [`sources/`](sources/) | Pure Swift package targets: Core, Parser, Store, Runtime, Analysis, Rendering, AppSupport, Capture, CLI |
 | [`apple/`](apple/) | Xcode project and the `ArkTraceApp` macOS app |
 | [`api/`](api/) | Machine contracts and shared test vectors |
-| [`openspec/`](openspec/) | Specifications for current capabilities and change history |
 | [`test/`](test/) | Swift test targets and trace, database and evidence fixtures |
 | [`third_party/`](third_party/) | Pinned TraceStreamer recipe, source lock and license inventory |
-| [`hack/`](hack/) | Build, verification, packaging and CI scripts |
-| [`docs/`](docs/) | Design, guides and the historical archive |
+| [`hack/`](hack/) | Build, lint, verification, packaging and CI scripts |
+| [`docs/`](docs/) | Architecture notes and user/integration guides |
 
 ## Documentation
 
@@ -207,14 +206,11 @@ ArkTrace does not rewrite the parser; it reuses the pinned upstream TraceStreame
 |---|---|
 | [docs/design/DESIGN.md](docs/design/DESIGN.md) | Product and technical design: evidence baseline, architecture, domain model, TraceStreamer integration, renderer, ArkDeck boundary, verification gates |
 | [docs/design/CAPTURE.md](docs/design/CAPTURE.md) | App-only HDC capture workflow, profiles, lifecycle, security boundary and troubleshooting |
-| [docs/design/SPECIFICATION.md](docs/design/SPECIFICATION.md) | Normative requirements (`AT-*`), machine JSON contract, end-to-end acceptance scenarios (`AC-AT-*`), Definition of Done |
 | [docs/design/TRACE_STREAMER.md](docs/design/TRACE_STREAMER.md) | Pinned TraceStreamer revision, build recipe, identity and invocation constraints |
 | [docs/guides/CLI.md](docs/guides/CLI.md) | `arktrace` commands, flags, Machine JSON, exit status, signals and privacy |
 | [docs/guides/CLI_DISTRIBUTION.md](docs/guides/CLI_DISTRIBUTION.md) | Pinnable CLI app layout, manifest, signing/notarization, upgrade and rollback |
 | [docs/guides/APP_DISTRIBUTION.md](docs/guides/APP_DISTRIBUTION.md) | ArkTrace.app signing, notarization and distribution decisions |
 | [docs/guides/ARKDECK_INTEGRATION.md](docs/guides/ARKDECK_INTEGRATION.md) | ArkDeck composition, production profile and real artifact chain |
-| [docs/archive/TASKS.md](docs/archive/TASKS.md) | Phase task index and gate status |
-| Verification reports: [Phase 1](docs/archive/PHASE_1_VERIFICATION.md) · [Phase 2](docs/archive/PHASE_2_VERIFICATION.md) · [Phase 3](docs/archive/PHASE_3_VERIFICATION.md) · [Phase 6](docs/archive/PHASE_6_VERIFICATION.md) | Per-phase evidence: fixtures, hashes, benchmarks, gates and known limitations |
 | [CHANGELOG.md](CHANGELOG.md) | Notable changes |
 
 ## Contributing

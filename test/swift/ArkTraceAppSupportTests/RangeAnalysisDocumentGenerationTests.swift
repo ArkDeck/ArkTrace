@@ -11,14 +11,21 @@ import XCTest
 /// Natural Ready assertions precede the separate public shutdown cleanup.
 @MainActor
 final class RangeAnalysisDocumentGenerationTests: XCTestCase {
-    private enum BoundaryError: Error { case timeout(String), missingDocument, gateExpired, openFailed(String) }
+    private enum BoundaryError: Error {
+        case timeout(String)
+        case missingDocument, gateExpired
+        case openFailed(String)
+    }
 
     private actor Journal {
         private var events: [String] = []
         private var closes: [String: Int] = [:]
         func mark(_ event: String) { events.append(event) }
         func contains(_ event: String) -> Bool { events.contains(event) }
-        func close(_ name: String) { closes[name, default: 0] += 1; events.append(name + ".close") }
+        func close(_ name: String) {
+            closes[name, default: 0] += 1
+            events.append(name + ".close")
+        }
         func read() -> ([String], [String: Int]) { (events, closes) }
     }
 
@@ -34,21 +41,27 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
                 await withCheckedContinuation { continuation in
                     waiter = continuation
                     watchdog = Task {
-                        do { try await Task.sleep(for: .seconds(3)) }
-                        catch { return }
+                        do { try await Task.sleep(for: .seconds(3)) } catch { return }
                         self.expire()
                     }
                 }
             }
             if expired { throw BoundaryError.gateExpired }
         }
-        private func expire() { expired = true; release() }
+        private func expire() {
+            expired = true
+            release()
+        }
         func release() {
             released = true
             watchdog?.cancel()
-            waiter?.resume(); waiter = nil
+            waiter?.resume()
+            waiter = nil
         }
-        func joinWatchdog() async { await watchdog?.value; watchdog = nil }
+        func joinWatchdog() async {
+            await watchdog?.value
+            watchdog = nil
+        }
     }
 
     private actor Repository: TraceRepositoryProtocol {
@@ -58,25 +71,35 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
         let failure: Bool
         let gate: Gate?
         let journal: Journal
-        init(name: String, identity: String, range: TraceTimeRange,
-             failure: Bool, gate: Gate?, journal: Journal) {
-            self.name = name; self.identity = identity; self.range = range
-            self.failure = failure; self.gate = gate; self.journal = journal
+        init(
+            name: String, identity: String, range: TraceTimeRange,
+            failure: Bool, gate: Gate?, journal: Journal
+        ) {
+            self.name = name
+            self.identity = identity
+            self.range = range
+            self.failure = failure
+            self.gate = gate
+            self.journal = journal
         }
         static func budgetError() -> ArkTraceError {
-            ArkTraceError(code: .queryLimitExceeded, stage: .querying,
+            ArkTraceError(
+                code: .queryLimitExceeded, stage: .querying,
                 message: "Range query exceeded its work budget", retryable: true)
         }
         func metadata() async throws -> TraceMetadata {
-            TraceMetadata(traceSHA256: String(repeating: identity, count: 64),
+            TraceMetadata(
+                traceSHA256: String(repeating: identity, count: 64),
                 sourceByteCount: 1, durationNs: 1_000, sourceFormat: "htrace",
-                parser: TraceParserIdentity(name: "synthetic-parser", reportedVersion: "1",
+                parser: TraceParserIdentity(
+                    name: "synthetic-parser", reportedVersion: "1",
                     binarySHA256: String(repeating: "c", count: 64),
                     upstreamRepository: "https://example.invalid/synthetic",
                     upstreamRevision: String(repeating: "d", count: 40),
                     architecture: "arm64", adapterVersion: "1", buildRecipeVersion: "1"),
                 schemaFingerprint: String(repeating: "e", count: 64),
-                capabilities: TraceCapabilities(cpuScheduling: false, threadStates: false,
+                capabilities: TraceCapabilities(
+                    cpuScheduling: false, threadStates: false,
                     namedSlices: false, cpuCounters: false, processCounters: false),
                 dataQuality: TraceDataQuality())
         }
@@ -94,26 +117,30 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
         }
         func eventBatch(_ batch: TraceRepositoryEventBatch) async throws -> TraceRepositoryEventBatchResult {
             if batch.cpuSlices.isEmpty, batch.threadStates.isEmpty,
-               batch.slices.isEmpty, batch.counters.isEmpty,
-               batch.counterSeries.isEmpty, batch.densities.isEmpty,
-               batch.threads.count == 1, batch.threads[0].limit == 1_000,
-               batch.threads[0].processKey == nil, batch.threads[0].pid == nil,
-               batch.threads[0].threadKey == nil, batch.threads[0].tid == nil,
-               batch.threads[0].name == nil, batch.threads[0].nameMatch == .exact {
+                batch.slices.isEmpty, batch.counters.isEmpty,
+                batch.counterSeries.isEmpty, batch.densities.isEmpty,
+                batch.threads.count == 1, batch.threads[0].limit == 1_000,
+                batch.threads[0].processKey == nil, batch.threads[0].pid == nil,
+                batch.threads[0].threadKey == nil, batch.threads[0].tid == nil,
+                batch.threads[0].name == nil, batch.threads[0].nameMatch == .exact
+            {
                 await journal.mark(name + ".catalog-returned")
-                return TraceRepositoryEventBatchResult(cpuSlices: [], threadStates: [],
+                return TraceRepositoryEventBatchResult(
+                    cpuSlices: [], threadStates: [],
                     slices: [], counters: [], densities: [],
                     threads: [BoundedPage(items: [], truncated: false)])
             }
             guard batch.cpuSlices.count == 1, batch.threadStates.count == 1,
-                  batch.slices.count == 1, batch.counters.isEmpty,
-                  batch.counterSeries.isEmpty, batch.densities.isEmpty, batch.threads.isEmpty,
-                  batch.cpuSlices[0].range == range,
-                  batch.threadStates[0].range == range, batch.slices[0].range == range,
-                  batch.slices[0].minimumDurationNs == 0,
-                  batch.cpuSlices[0].limit == 20_000,
-                  batch.threadStates[0].limit == 20_000, batch.slices[0].limit == 20_000 else {
-                throw ArkTraceError(code: .invalidArgument, stage: .querying,
+                batch.slices.count == 1, batch.counters.isEmpty,
+                batch.counterSeries.isEmpty, batch.densities.isEmpty, batch.threads.isEmpty,
+                batch.cpuSlices[0].range == range,
+                batch.threadStates[0].range == range, batch.slices[0].range == range,
+                batch.slices[0].minimumDurationNs == 0,
+                batch.cpuSlices[0].limit == 20_000,
+                batch.threadStates[0].limit == 20_000, batch.slices[0].limit == 20_000
+            else {
+                throw ArkTraceError(
+                    code: .invalidArgument, stage: .querying,
                     message: "Unsupported synthetic repository batch shape")
             }
             await journal.mark(name + ".reached")
@@ -122,7 +149,8 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
                 await journal.mark(name + ".returned-error")
                 throw Self.budgetError()
             }
-            let slice = TraceSlice(key: EventKey(table: .callstack, rowID: 1),
+            let slice = TraceSlice(
+                key: EventKey(table: .callstack, rowID: 1),
                 range: range, threadKey: nil, processKey: nil, name: identity + "-slice",
                 category: nil, depth: 0, parentEventKey: nil,
                 isAsync: false, isOpenEnded: false)
@@ -145,9 +173,12 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
         let error: TraceAppErrorPresentation?
         let announcement: TraceAccessibilityAnnouncement?
         @MainActor init(_ controller: TraceDocumentController) {
-            source = controller.sourceURL; identity = controller.metadata?.traceSHA256
-            range = controller.selectedRange; analysis = controller.rangeAnalysis
-            rangeError = controller.rangeAnalysisError; error = controller.errorPresentation
+            source = controller.sourceURL
+            identity = controller.metadata?.traceSHA256
+            range = controller.selectedRange
+            analysis = controller.rangeAnalysis
+            rangeError = controller.rangeAnalysisError
+            error = controller.errorPresentation
             announcement = controller.accessibilityAnnouncement
         }
     }
@@ -167,7 +198,9 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
         let journal: Journal
         let probe: CloseProbe
         init(_ values: [(String, Repository)], journal: Journal, probe: CloseProbe) {
-            remaining = values; self.journal = journal; self.probe = probe
+            remaining = values
+            self.journal = journal
+            self.probe = probe
         }
         func open() throws -> TraceOpenedDocument {
             guard !remaining.isEmpty else { throw BoundaryError.missingDocument }
@@ -242,8 +275,10 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
         }
         throw BoundaryError.timeout(label)
     }
-    private func waitReady(_ controller: TraceDocumentController,
-                           label: String, journal: Journal) async throws {
+    private func waitReady(
+        _ controller: TraceDocumentController,
+        label: String, journal: Journal
+    ) async throws {
         try await wait(label) { controller.phase == .ready || controller.phase == .failed }
         if controller.phase == .failed {
             let diagnostic = controller.errorPresentation?.diagnostic ?? "Missing diagnostic"
@@ -256,29 +291,34 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
         let task = Task { @MainActor in
             defer { completion.finished = true }
             do {
-                if shutdown { try await controller.closeForProductShutdown() }
-                else { await controller.close() }
+                if shutdown { try await controller.closeForProductShutdown() } else { await controller.close() }
             } catch { completion.error = error }
         }
-        do { try await wait("close/join") { completion.finished } }
-        catch { task.cancel(); throw error }
+        do { try await wait("close/join") { completion.finished } } catch {
+            task.cancel()
+            throw error
+        }
         await task.value
         if let error = completion.error { throw error }
     }
-    private func joinCaptured(_ completion: @escaping @Sendable () async -> Void,
-                              journal: Journal) async throws {
+    private func joinCaptured(
+        _ completion: @escaping @Sendable () async -> Void,
+        journal: Journal
+    ) async throws {
         let state = Completion()
         let waiter = Task { @MainActor in
             await completion()
             state.finished = true
         }
-        do { try await wait("captured old task completion") { state.finished } }
-        catch {
+        do { try await wait("captured old task completion") { state.finished } } catch {
             waiter.cancel()
             // Repository gate has already been released; its own watchdog also
             // bounds failure cleanup. Join the waiter instead of abandoning it.
             try? await wait("cancelled completion waiter") { state.finished }
-            if state.finished { await waiter.value; await journal.mark("old.waiter-joined-after-failure") }
+            if state.finished {
+                await waiter.value
+                await journal.mark("old.waiter-joined-after-failure")
+            }
             throw error
         }
         await waiter.value
@@ -288,7 +328,8 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
         var previous = -1
         for event in expected {
             let index = try XCTUnwrap(events.firstIndex(of: event), "missing causal event \(event)")
-            XCTAssertGreaterThan(index, previous, event); previous = index
+            XCTAssertGreaterThan(index, previous, event)
+            previous = index
         }
     }
 
@@ -303,17 +344,21 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
         let name = sameURL ? "same-url-old-error" : "different-document-old-success"
         let journal = Journal(), gate = Gate(), probe = CloseProbe()
         let range = try TraceTimeRange.query(startNs: 100, endNs: 150)
-        let old = Repository(name: "old", identity: "a", range: range,
+        let old = Repository(
+            name: "old", identity: "a", range: range,
             failure: sameURL, gate: gate, journal: journal)
-        let current = Repository(name: "current", identity: "b", range: range,
+        let current = Repository(
+            name: "current", identity: "b", range: range,
             failure: !sameURL, gate: nil, journal: journal)
-        let oracle = Repository(name: "success-oracle", identity: sameURL ? "b" : "a",
+        let oracle = Repository(
+            name: "success-oracle", identity: sameURL ? "b" : "a",
             range: range, failure: false, gate: nil, journal: journal)
         let expected = try await TraceRangeAnalysisEngine(repository: oracle)
             .analyze(TraceRangeAnalysisRequest(range: range))
         // An independently immediate repository confirms the typed failure's
         // shared Analyzer semantics, including retryable recovery presentation.
-        let failureOracle = Repository(name: "failure-oracle", identity: "b",
+        let failureOracle = Repository(
+            name: "failure-oracle", identity: "b",
             range: range, failure: true, gate: nil, journal: journal)
         var expectedError: TraceAppErrorPresentation?
         do {
@@ -321,7 +366,8 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
                 .analyze(TraceRangeAnalysisRequest(range: range))
             XCTFail("failure oracle unexpectedly succeeded")
         } catch let error as ArkTraceError {
-            XCTAssertEqual(error.code, .queryLimitExceeded); XCTAssertTrue(error.retryable)
+            XCTAssertEqual(error.code, .queryLimitExceeded)
+            XCTAssertTrue(error.retryable)
             expectedError = TraceAppErrorPresentation(error: error)
         }
         let documents = Documents([("old", old), ("current", current)], journal: journal, probe: probe)
@@ -368,7 +414,8 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
             XCTAssertEqual(controller.selectedRange, range)
             if sameURL {
                 XCTAssertEqual(controller.rangeAnalysis, expected)
-                XCTAssertNil(controller.rangeAnalysisError); XCTAssertNil(controller.errorPresentation)
+                XCTAssertNil(controller.rangeAnalysisError)
+                XCTAssertNil(controller.errorPresentation)
                 XCTAssertEqual(controller.accessibilityAnnouncement?.kind, .rangeAnalysisComplete)
             } else {
                 XCTAssertNil(controller.rangeAnalysis)
@@ -378,7 +425,8 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
                 XCTAssertTrue(controller.rangeAnalysisError?.diagnostic.contains("QUERY_LIMIT_EXCEEDED") == true)
                 XCTAssertEqual(controller.accessibilityAnnouncement?.kind, .error(.couldNotFinish))
             }
-            await journal.mark("old.release-requested"); await gate.release()
+            await journal.mark("old.release-requested")
+            await gate.release()
             try await wait("old repository returned") {
                 await journal.contains(sameURL ? "old.returned-error" : "old.returned-success")
             }
@@ -389,11 +437,13 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
             try await joinCaptured(oldFinished, journal: journal)
             completionWaiterJoined = true
             let joinElapsed = joinStarted.duration(to: .now)
-            naturalWaitSeconds = Double(joinElapsed.components.seconds)
+            naturalWaitSeconds =
+                Double(joinElapsed.components.seconds)
                 + Double(joinElapsed.components.attoseconds) / 1e18
             naturalGenerationAfter = controller.annotationSessionID
             naturalPhase = String(describing: controller.phase)
-            naturalObserved = controller.phase == .ready
+            naturalObserved =
+                controller.phase == .ready
                 && controller.annotationSessionID == replacementGeneration
             naturalPreserved = beforeJoin == Published(controller)
             await journal.mark("old-task-naturally-completed")
@@ -407,7 +457,8 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
             XCTAssertEqual(controller.selectedRange, range)
             if sameURL {
                 XCTAssertEqual(controller.rangeAnalysis, expected)
-                XCTAssertNil(controller.rangeAnalysisError); XCTAssertNil(controller.errorPresentation)
+                XCTAssertNil(controller.rangeAnalysisError)
+                XCTAssertNil(controller.errorPresentation)
                 XCTAssertEqual(controller.accessibilityAnnouncement?.kind, .rangeAnalysisComplete)
             } else {
                 XCTAssertNil(controller.rangeAnalysis)
@@ -419,7 +470,8 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
             await journal.mark("current.ready-publication-preserved")
         } catch { thrown = error }
         // Always release before cleanup, including failed readiness/assertions.
-        await gate.release(); await gate.joinWatchdog()
+        await gate.release()
+        await gate.joinWatchdog()
         await journal.mark("gate.watchdog-joined")
         if let oldFinished, !completionWaiterJoined {
             do {
@@ -440,17 +492,24 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
             XCTAssertEqual(counts, ["old": 1, "current": 1])
             XCTAssertEqual(probe.generations["current"], replacementGeneration + 1)
             XCTAssertEqual(controller.phase, .idle)
-            try assertOrder(events, ["old.catalog-returned", "old.reached", "old.completion-captured", "replacement.requested", "current.catalog-returned", "current.ready",
-                sameURL ? "current.returned-success" : "current.returned-error",
-                "current.published", "old.release-requested",
-                sameURL ? "old.returned-error" : "old.returned-success", "old.return-observed",
-                "old.waiter-joined", "old-task-naturally-completed", "current.ready-publication-preserved",
-                "gate.watchdog-joined", "cleanup.shutdown-requested", "current.close", "settled.public-shutdown-joined"])
+            try assertOrder(
+                events,
+                [
+                    "old.catalog-returned", "old.reached", "old.completion-captured", "replacement.requested",
+                    "current.catalog-returned", "current.ready",
+                    sameURL ? "current.returned-success" : "current.returned-error",
+                    "current.published", "old.release-requested",
+                    sameURL ? "old.returned-error" : "old.returned-success", "old.return-observed",
+                    "old.waiter-joined", "old-task-naturally-completed", "current.ready-publication-preserved",
+                    "gate.watchdog-joined", "cleanup.shutdown-requested", "current.close",
+                    "settled.public-shutdown-joined",
+                ])
         }
         let elapsed = started.duration(to: .now)
         let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
         XCTAssertLessThan(seconds, 10)
-        let receipt = Receipt(caseName: name, syntheticControllerRegression: true,
+        let receipt = Receipt(
+            caseName: name, syntheticControllerRegression: true,
             generationBefore: firstGeneration, generationAfterReplacement: replacementGeneration,
             generationAtJoinedClose: probe.generations["current"], events: events,
             documentCloseCounts: counts, preservedAtJoinedClose: preserved,
@@ -460,8 +519,10 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
             currentRecoveryAction: beforeJoin?.rangeError.map { String(describing: $0.recoveryAction) },
             currentAnnouncement: beforeJoin?.announcement, elapsedSeconds: seconds,
             cleanupJoined: cleanupJoined, thrownError: thrown.map { String(describing: $0) },
-            settleBoundary: "MAIN-owned completion closure captured before replacement is awaited before shutdown; current document remains Ready and generation unchanged",
-            limitation: "Natural task completion while replacement remains Ready is observed. Shared Analyzer may convert cancelled old repository results to cancellation; generation guard is not independently isolated.",
+            settleBoundary:
+                "MAIN-owned completion closure captured before replacement is awaited before shutdown; current document remains Ready and generation unchanged",
+            limitation:
+                "Natural task completion while replacement remains Ready is observed. Shared Analyzer may convert cancelled old repository results to cancellation; generation guard is not independently isolated.",
             naturalReadyGenerationBefore: naturalGenerationBefore,
             naturalReadyGenerationAfter: naturalGenerationAfter, naturalReadyPhase: naturalPhase,
             preservedAtNaturalReady: naturalPreserved, capturedBeforeReplacement: capturedBeforeReplacement,
@@ -470,7 +531,8 @@ final class RangeAnalysisDocumentGenerationTests: XCTestCase {
             naturalReadySettlementObserved: naturalObserved, generationGuardIndependentlyIsolated: false,
             nativeEngineLoads: 0)
         if let output = ProcessInfo.processInfo.environment["ARKTRACE_N33_OUTPUT"] {
-            let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
             let data = try encoder.encode(receipt)
             XCTAssertLessThanOrEqual(data.count, 65_536)
             try data.write(to: URL(fileURLWithPath: output).appendingPathComponent(name + ".json"), options: .atomic)

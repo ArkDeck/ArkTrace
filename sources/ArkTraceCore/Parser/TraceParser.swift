@@ -110,10 +110,11 @@ package struct TraceDatabaseMetadataSidecar: Hashable, Codable, Sendable {
 
 /// Store-owned staging work injected through the parser abstraction so module
 /// dependencies remain Parser → Core and Store → Core (DESIGN §6).
-package typealias TraceDatabasePreparer = @Sendable (
-    _ privateDatabaseURL: URL,
-    _ progress: TraceProgressHandler?
-) async throws -> TraceDatabasePreparationResult
+package typealias TraceDatabasePreparer =
+    @Sendable (
+        _ privateDatabaseURL: URL,
+        _ progress: TraceProgressHandler?
+    ) async throws -> TraceDatabasePreparationResult
 
 /// Result of one parse run (DESIGN §8.1).
 package struct ParsedTrace: Sendable {

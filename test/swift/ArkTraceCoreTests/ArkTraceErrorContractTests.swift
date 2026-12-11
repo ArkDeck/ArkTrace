@@ -94,9 +94,11 @@ final class ArkTraceErrorContractTests: XCTestCase {
     func testEveryBoundedStageRuleRejectsAnOutOfContractStage() {
         for code in ArkTraceError.Code.allCases {
             let policy = ArkTraceError.publicContractPolicy(for: code)
-            guard let invalidStage = ArkTraceError.Stage.allCases.first(where: {
-                !policy.allowedStages.contains($0)
-            }) else {
+            guard
+                let invalidStage = ArkTraceError.Stage.allCases.first(where: {
+                    !policy.allowedStages.contains($0)
+                })
+            else {
                 continue
             }
             let retryable: Bool
@@ -148,11 +150,12 @@ final class ArkTraceErrorContractTests: XCTestCase {
                 details: ["reason": reason]
             )
             XCTAssertNil(transient.publicContractViolation, reason)
-            XCTAssertTrue(policy.accepts(
-                stage: transient.stage,
-                retryable: transient.retryable,
-                details: transient.details
-            ))
+            XCTAssertTrue(
+                policy.accepts(
+                    stage: transient.stage,
+                    retryable: transient.retryable,
+                    details: transient.details
+                ))
             let normalized = transient.normalizedForPublicContract()
             XCTAssertEqual(normalized.code, transient.code)
             XCTAssertEqual(normalized.details, transient.details)
@@ -176,48 +179,54 @@ final class ArkTraceErrorContractTests: XCTestCase {
                 details: details
             )
             XCTAssertEqual(invalid.publicContractViolation, .retryability)
-            XCTAssertFalse(policy.accepts(
-                stage: invalid.stage,
-                retryable: invalid.retryable,
-                details: invalid.details
-            ))
+            XCTAssertFalse(
+                policy.accepts(
+                    stage: invalid.stage,
+                    retryable: invalid.retryable,
+                    details: invalid.details
+                ))
             let normalized = invalid.normalizedForPublicContract()
             XCTAssertEqual(normalized.code, .internalError)
             XCTAssertEqual(normalized.stage, .encoding)
             XCTAssertEqual(normalized.details, ["reason": "invalidRetryability"])
-            XCTAssertFalse(normalized.details.values.contains(where: { value in
-                details.values.contains(value)
-            }))
+            XCTAssertFalse(
+                normalized.details.values.contains(where: { value in
+                    details.values.contains(value)
+                }))
         }
     }
 
     func testCancellationAndInternalErrorsAllowEveryLifecycleStageWithFixedRetryability() {
         for stage in ArkTraceError.Stage.allCases {
-            XCTAssertNil(ArkTraceError(
-                code: .cancelled,
-                stage: stage,
-                message: "cancelled",
-                retryable: true
-            ).publicContractViolation)
-            XCTAssertNil(ArkTraceError(
-                code: .internalError,
-                stage: stage,
-                message: "internal"
-            ).publicContractViolation)
+            XCTAssertNil(
+                ArkTraceError(
+                    code: .cancelled,
+                    stage: stage,
+                    message: "cancelled",
+                    retryable: true
+                ).publicContractViolation)
+            XCTAssertNil(
+                ArkTraceError(
+                    code: .internalError,
+                    stage: stage,
+                    message: "internal"
+                ).publicContractViolation)
         }
 
-        XCTAssertEqual(ArkTraceError(
-            code: .cancelled,
-            stage: .querying,
-            message: "cancelled",
-            retryable: false
-        ).publicContractViolation, .retryability)
-        XCTAssertEqual(ArkTraceError(
-            code: .internalError,
-            stage: .querying,
-            message: "internal",
-            retryable: true
-        ).publicContractViolation, .retryability)
+        XCTAssertEqual(
+            ArkTraceError(
+                code: .cancelled,
+                stage: .querying,
+                message: "cancelled",
+                retryable: false
+            ).publicContractViolation, .retryability)
+        XCTAssertEqual(
+            ArkTraceError(
+                code: .internalError,
+                stage: .querying,
+                message: "internal",
+                retryable: true
+            ).publicContractViolation, .retryability)
     }
 
     func testOwnershipCleanupFailureRequiresExactValidCodeAndReasonPair() {
@@ -238,18 +247,20 @@ final class ArkTraceErrorContractTests: XCTestCase {
         XCTAssertTrue(parserCleanup.isOwnershipCleanupFailure)
         XCTAssertTrue(cacheCleanup.isOwnershipCleanupFailure)
 
-        XCTAssertFalse(ArkTraceError(
-            code: .queryFailed,
-            stage: .querying,
-            message: "not a cleanup failure",
-            details: ["reason": "sessionCleanupFailed"]
-        ).isOwnershipCleanupFailure)
-        XCTAssertFalse(ArkTraceError(
-            code: .traceParseFailed,
-            stage: .analyzing,
-            message: "invalid public tuple",
-            retryable: true,
-            details: ["reason": "sessionCleanupFailed"]
-        ).isOwnershipCleanupFailure)
+        XCTAssertFalse(
+            ArkTraceError(
+                code: .queryFailed,
+                stage: .querying,
+                message: "not a cleanup failure",
+                details: ["reason": "sessionCleanupFailed"]
+            ).isOwnershipCleanupFailure)
+        XCTAssertFalse(
+            ArkTraceError(
+                code: .traceParseFailed,
+                stage: .analyzing,
+                message: "invalid public tuple",
+                retryable: true,
+                details: ["reason": "sessionCleanupFailed"]
+            ).isOwnershipCleanupFailure)
     }
 }

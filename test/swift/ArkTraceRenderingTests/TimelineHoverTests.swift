@@ -1,7 +1,8 @@
 import AppKit
 import ArkTraceCore
-@testable import ArkTraceRendering
 import XCTest
+
+@testable import ArkTraceRendering
 
 /// Hover is an overlay. The constraint that matters is DESIGN §13.5 /
 /// AT-RENDER-008: the batched fills are bounded by the palette and must not

@@ -49,9 +49,15 @@ final class HistoricalBugPropertyTests: XCTestCase {
             -1e18, 1e18, -1.0, 1.0, 0.5, -0.5,
         ]
         let viewports = try [
-            TimelineViewport(range: TraceTimeRange.query(startNs: 0, endNs: 1_000), widthPoints: 200, heightPoints: 80, generation: 1),
-            TimelineViewport(range: TraceTimeRange.query(startNs: 0, endNs: Int64.max), widthPoints: 1, heightPoints: 80, generation: 1),
-            TimelineViewport(range: TraceTimeRange.query(startNs: 500, endNs: 501), widthPoints: 10_000, heightPoints: 80, generation: 1),
+            TimelineViewport(
+                range: TraceTimeRange.query(startNs: 0, endNs: 1_000), widthPoints: 200, heightPoints: 80, generation: 1
+            ),
+            TimelineViewport(
+                range: TraceTimeRange.query(startNs: 0, endNs: Int64.max), widthPoints: 1, heightPoints: 80,
+                generation: 1),
+            TimelineViewport(
+                range: TraceTimeRange.query(startNs: 500, endNs: 501), widthPoints: 10_000, heightPoints: 80,
+                generation: 1),
         ]
 
         for viewport in viewports {
@@ -99,7 +105,8 @@ final class HistoricalBugPropertyTests: XCTestCase {
                     sawVerticalCommit = true
                 }
             }
-            XCTAssertTrue(sawVerticalCommit, "trial \(trial): accumulated vertical travel >= 1 pt must commit passThrough")
+            XCTAssertTrue(
+                sawVerticalCommit, "trial \(trial): accumulated vertical travel >= 1 pt must commit passThrough")
 
             // Slow horizontal pan (sub-pixel steps) commits once total |dx| >= 1 pt and stays latched.
             var horizontalGesture = TimelineScrollGesture()
@@ -136,28 +143,31 @@ final class HistoricalBugPropertyTests: XCTestCase {
         )
         let descriptor = TrackDescriptor(title: "CPU 0", source: .cpu(0))
         let primitives = try (0..<4).map { idx in
-            TimelinePrimitive.density(TimelineDensityPrimitive(
-                trackID: descriptor.id,
-                bucket: TraceDensityBucket(
-                    range: try TraceTimeRange.query(startNs: Int64(idx) * 250, endNs: Int64(idx + 1) * 250),
-                    eventCount: 5, occupiedNs: nil, utilization: nil, dominant: nil
-                )
-            ))
+            TimelinePrimitive.density(
+                TimelineDensityPrimitive(
+                    trackID: descriptor.id,
+                    bucket: TraceDensityBucket(
+                        range: try TraceTimeRange.query(startNs: Int64(idx) * 250, endNs: Int64(idx + 1) * 250),
+                        eventCount: 5, occupiedNs: nil, utilization: nil, dominant: nil
+                    )
+                ))
         }
         let track = TimelineTrackSnapshot(descriptor: descriptor, y: 0, height: 28, primitives: primitives)
         let rowY = TimelineGeometry.trackFrame(track).midY
 
         func makeMouse(_ type: NSEvent.EventType, x: CGFloat, y: CGFloat) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.mouseEvent(
-                with: type, location: CGPoint(x: x, y: 80 - y),
-                modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                eventNumber: 0, clickCount: 1, pressure: 1
-            ))
+            try XCTUnwrap(
+                NSEvent.mouseEvent(
+                    with: type, location: CGPoint(x: x, y: 80 - y),
+                    modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                    eventNumber: 0, clickCount: 1, pressure: 1
+                ))
         }
 
         for trial in 0..<40 {
             let view = TimelineNSView(frame: CGRect(x: 0, y: 0, width: 200, height: 80))
-            view.snapshot = TimelineSnapshot(viewport: viewport, tracks: [track], generation: 1, dataQuality: TraceDataQuality())
+            view.snapshot = TimelineSnapshot(
+                viewport: viewport, tracks: [track], generation: 1, dataQuality: TraceDataQuality())
             view.interactionBounds = viewport.range
 
             var densityHits: [TimelineDensityHit] = []
@@ -206,7 +216,8 @@ final class HistoricalBugPropertyTests: XCTestCase {
 
         let range = try TraceTimeRange.query(startNs: 0, endNs: 1_000)
         let vp1 = try TimelineViewport(range: range, widthPoints: 200, heightPoints: 80, generation: 1)
-        let vp2 = try TimelineViewport(range: TraceTimeRange.query(startNs: 200, endNs: 800), widthPoints: 120, heightPoints: 60, generation: 2)
+        let vp2 = try TimelineViewport(
+            range: TraceTimeRange.query(startNs: 200, endNs: 800), widthPoints: 120, heightPoints: 60, generation: 2)
         let descriptor = TrackDescriptor(title: "CPU 0", source: .cpu(0))
         let snap = TimelineSnapshot(
             viewport: vp1,
@@ -227,34 +238,42 @@ final class HistoricalBugPropertyTests: XCTestCase {
     @MainActor
     func testPropertyFocusVisibleStateMachineAndStaleReturnSafety() throws {
         var rng = SplitMix64(seed: 0x58CC_4E80)
-        let vp = try TimelineViewport(range: TraceTimeRange.query(startNs: 0, endNs: 1_000), widthPoints: 100, heightPoints: 80, generation: 1)
+        let vp = try TimelineViewport(
+            range: TraceTimeRange.query(startNs: 0, endNs: 1_000), widthPoints: 100, heightPoints: 80, generation: 1)
         let descriptor = TrackDescriptor(title: "CPU 0", source: .cpu(0))
         let view = TimelineNSView(frame: CGRect(x: 0, y: 0, width: 100, height: 80))
         view.snapshot = TimelineSnapshot(
             viewport: vp,
-            tracks: [TimelineTrackSnapshot(descriptor: descriptor, y: 0, height: 28, primitives: [
-                .detail(TimelineDetailPrimitive(
-                    trackID: descriptor.id,
-                    eventKey: EventKey(table: .schedSlice, rowID: 1),
-                    range: try TraceTimeRange(startNs: 100, endNs: 200),
-                    label: "a"
-                )),
-            ])],
+            tracks: [
+                TimelineTrackSnapshot(
+                    descriptor: descriptor, y: 0, height: 28,
+                    primitives: [
+                        .detail(
+                            TimelineDetailPrimitive(
+                                trackID: descriptor.id,
+                                eventKey: EventKey(table: .schedSlice, rowID: 1),
+                                range: try TraceTimeRange(startNs: 100, endNs: 200),
+                                label: "a"
+                            ))
+                    ])
+            ],
             generation: 1, dataQuality: TraceDataQuality()
         )
 
         var transitions: [Bool] = []
         view.onKeyboardFocusVisibleChange = { transitions.append($0) }
-        let keyEvent = try XCTUnwrap(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-            windowNumber: 0, context: nil, characters: "d",
-            charactersIgnoringModifiers: "d", isARepeat: false, keyCode: 2
-        ))
-        let mouseEvent = try XCTUnwrap(NSEvent.mouseEvent(
-            with: .leftMouseDown, location: CGPoint(x: 50, y: 50),
-            modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-            eventNumber: 0, clickCount: 1, pressure: 1
-        ))
+        let keyEvent = try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: 0, context: nil, characters: "d",
+                charactersIgnoringModifiers: "d", isARepeat: false, keyCode: 2
+            ))
+        let mouseEvent = try XCTUnwrap(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: CGPoint(x: 50, y: 50),
+                modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1
+            ))
         var expectedVisible = false
         for _ in 0..<60 {
             switch rng.next() % 3 {
@@ -290,22 +309,38 @@ final class HistoricalBugPropertyTests: XCTestCase {
                     architecture: "arm64", adapterVersion: "1", buildRecipeVersion: "1"
                 ),
                 schemaFingerprint: String(repeating: "d", count: 64),
-                capabilities: TraceCapabilities(cpuScheduling: true, threadStates: false, namedSlices: false, cpuCounters: false, processCounters: false),
+                capabilities: TraceCapabilities(
+                    cpuScheduling: true, threadStates: false, namedSlices: false, cpuCounters: false,
+                    processCounters: false),
                 dataQuality: TraceDataQuality()
             )
             func metadata() async throws -> TraceMetadata { meta }
             func cpuCatalog(_ query: TraceCPUCatalogQuery) async throws -> TraceCPUCatalog { .unavailable }
-            func processes(_ query: ProcessQuery) async throws -> BoundedPage<TraceProcess> { .init(items: [], truncated: false) }
-            func threads(_ query: ThreadQuery) async throws -> BoundedPage<TraceThread> { .init(items: [], truncated: false) }
+            func processes(_ query: ProcessQuery) async throws -> BoundedPage<TraceProcess> {
+                .init(items: [], truncated: false)
+            }
+            func threads(_ query: ThreadQuery) async throws -> BoundedPage<TraceThread> {
+                .init(items: [], truncated: false)
+            }
             func cpuSlices(_ query: CpuSliceQuery) async throws -> TraceEventPage<CpuSlice> {
                 if let cpu = query.cpu { queriedCPUs.insert(cpu) }
                 return .init(items: [], truncated: false)
             }
-            func threadStates(_ query: ThreadStateQuery) async throws -> TraceEventPage<ThreadStateInterval> { .init(items: [], truncated: false) }
-            func slices(_ query: TraceSliceQuery) async throws -> TraceEventPage<TraceSlice> { .init(items: [], truncated: false) }
-            func counters(_ query: CounterQuery) async throws -> TraceEventPage<CounterSeries> { .init(items: [], truncated: false) }
-            func counterSeries(_ query: CounterSeriesQuery) async throws -> TraceEventPage<CounterSeriesDescriptor> { .init(items: [], truncated: false) }
-            func frames(_ query: TraceFrameQuery) async throws -> TraceEventPage<TraceFrame> { .init(items: [], truncated: false) }
+            func threadStates(_ query: ThreadStateQuery) async throws -> TraceEventPage<ThreadStateInterval> {
+                .init(items: [], truncated: false)
+            }
+            func slices(_ query: TraceSliceQuery) async throws -> TraceEventPage<TraceSlice> {
+                .init(items: [], truncated: false)
+            }
+            func counters(_ query: CounterQuery) async throws -> TraceEventPage<CounterSeries> {
+                .init(items: [], truncated: false)
+            }
+            func counterSeries(_ query: CounterSeriesQuery) async throws -> TraceEventPage<CounterSeriesDescriptor> {
+                .init(items: [], truncated: false)
+            }
+            func frames(_ query: TraceFrameQuery) async throws -> TraceEventPage<TraceFrame> {
+                .init(items: [], truncated: false)
+            }
             func density(_ query: TraceDensityQuery) async throws -> TraceDensityResult {
                 .init(buckets: [], dataQuality: TraceDataQuality())
             }
@@ -351,10 +386,11 @@ final class HistoricalBugPropertyTests: XCTestCase {
                 queried.count, tracks.count,
                 "trial \(trial): explicit detail load must skip off-screen lanes"
             )
-            let visibleCPUs = Set(snapshot.tracks.compactMap { track -> Int64? in
-                if case .cpu(let cpu) = track.descriptor.source { return cpu }
-                return nil
-            })
+            let visibleCPUs = Set(
+                snapshot.tracks.compactMap { track -> Int64? in
+                    if case .cpu(let cpu) = track.descriptor.source { return cpu }
+                    return nil
+                })
             XCTAssertTrue(queried.isSubset(of: visibleCPUs), "trial \(trial): queried off-screen CPU track")
         }
     }

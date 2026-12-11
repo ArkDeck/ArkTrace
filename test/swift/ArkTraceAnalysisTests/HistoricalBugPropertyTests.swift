@@ -171,26 +171,31 @@ final class HistoricalBugPropertyTests: XCTestCase {
     /// permutation-invariant output across arbitrary shuffles of the underlying rows.
     func testPropertySearchOrdersMissingIdentityBeforeInt64MinAndIsPermutationInvariant() async throws {
         var rng = SplitMix64(seed: 0x3C94_9841)
-        let candidateIPIDs: [ProcessKey?] = [nil, ProcessKey(ipid: .min), ProcessKey(ipid: -5), ProcessKey(ipid: 0), ProcessKey(ipid: 1)]
-        let candidateITIDs: [ThreadKey?] = [nil, ThreadKey(itid: .min), ThreadKey(itid: -5), ThreadKey(itid: 0), ThreadKey(itid: 1)]
+        let candidateIPIDs: [ProcessKey?] = [
+            nil, ProcessKey(ipid: .min), ProcessKey(ipid: -5), ProcessKey(ipid: 0), ProcessKey(ipid: 1),
+        ]
+        let candidateITIDs: [ThreadKey?] = [
+            nil, ThreadKey(itid: .min), ThreadKey(itid: -5), ThreadKey(itid: 0), ThreadKey(itid: 1),
+        ]
 
         for trial in 0..<25 {
             var slices: [TraceSlice] = []
             for idx in 0..<14 {
                 let pKey = candidateIPIDs[rng.nextInt(in: 0...(candidateIPIDs.count - 1))]
                 let tKey = candidateITIDs[rng.nextInt(in: 0...(candidateITIDs.count - 1))]
-                slices.append(TraceSlice(
-                    key: EventKey(table: .callstack, rowID: Int64(idx + 1)),
-                    range: try TraceTimeRange(startNs: 100, endNs: 200),
-                    threadKey: tKey,
-                    processKey: pKey,
-                    name: "worker-shared",
-                    category: nil,
-                    depth: 0,
-                    parentEventKey: nil,
-                    isAsync: false,
-                    isOpenEnded: false
-                ))
+                slices.append(
+                    TraceSlice(
+                        key: EventKey(table: .callstack, rowID: Int64(idx + 1)),
+                        range: try TraceTimeRange(startNs: 100, endNs: 200),
+                        threadKey: tKey,
+                        processKey: pKey,
+                        name: "worker-shared",
+                        category: nil,
+                        depth: 0,
+                        parentEventKey: nil,
+                        isAsync: false,
+                        isOpenEnded: false
+                    ))
             }
             // Guarantee nil vs Int64.min sentinel cases appear in every trial.
             slices[0] = TraceSlice(
@@ -223,8 +228,8 @@ final class HistoricalBugPropertyTests: XCTestCase {
 
             XCTAssertEqual(resA.items, resB.items, "trial \(trial): search output must be permutation-invariant")
             guard let nilProcIdx = resA.items.firstIndex(where: { $0.eventKey?.rowID == 100 }),
-                  let minProcNilThreadIdx = resA.items.firstIndex(where: { $0.eventKey?.rowID == 101 }),
-                  let minBothIdx = resA.items.firstIndex(where: { $0.eventKey?.rowID == 102 })
+                let minProcNilThreadIdx = resA.items.firstIndex(where: { $0.eventKey?.rowID == 101 }),
+                let minBothIdx = resA.items.firstIndex(where: { $0.eventKey?.rowID == 102 })
             else {
                 XCTFail("trial \(trial): missing sentinel slices")
                 return
@@ -258,44 +263,47 @@ final class HistoricalBugPropertyTests: XCTestCase {
                 let r = try TraceTimeRange(startNs: s, endNs: s + d)
                 let cpu = Int64(rng.nextInt(in: 0...3))
                 let tid = Int64(rng.nextInt(in: 1...6))
-                cpuSlices.append(CpuSlice(
-                    key: EventKey(table: .schedSlice, rowID: Int64(i + 1)),
-                    range: r,
-                    cpu: cpu,
-                    threadKey: ThreadKey(itid: tid),
-                    processKey: ProcessKey(ipid: 1),
-                    tid: tid, pid: 1,
-                    threadName: "T\(tid)", processName: "P1",
-                    endState: "S",
-                    priority: 120,
-                    isOpenEnded: false
-                ))
+                cpuSlices.append(
+                    CpuSlice(
+                        key: EventKey(table: .schedSlice, rowID: Int64(i + 1)),
+                        range: r,
+                        cpu: cpu,
+                        threadKey: ThreadKey(itid: tid),
+                        processKey: ProcessKey(ipid: 1),
+                        tid: tid, pid: 1,
+                        threadName: "T\(tid)", processName: "P1",
+                        endState: "S",
+                        priority: 120,
+                        isOpenEnded: false
+                    ))
                 let (rawState, normalizedState) = states[rng.nextInt(in: 0...(states.count - 1))]
-                threadStates.append(ThreadStateInterval(
-                    key: EventKey(table: .threadState, rowID: Int64(i + 1)),
-                    range: r,
-                    threadKey: ThreadKey(itid: tid),
-                    processKey: ProcessKey(ipid: 1),
-                    state: rawState,
-                    normalizedState: normalizedState,
-                    cpu: cpu, tid: tid, pid: 1,
-                    processName: "P1", threadName: "T\(tid)",
-                    isOpenEnded: false
-                ))
-                slices.append(TraceSlice(
-                    key: EventKey(table: .callstack, rowID: Int64(i + 1)),
-                    range: r,
-                    threadKey: ThreadKey(itid: tid),
-                    processKey: ProcessKey(ipid: 1),
-                    pid: 1, tid: tid,
-                    processName: "P1", threadName: "T\(tid)",
-                    name: names[rng.nextInt(in: 0...(names.count - 1))],
-                    category: "app",
-                    depth: 0,
-                    parentEventKey: nil,
-                    isAsync: false,
-                    isOpenEnded: false
-                ))
+                threadStates.append(
+                    ThreadStateInterval(
+                        key: EventKey(table: .threadState, rowID: Int64(i + 1)),
+                        range: r,
+                        threadKey: ThreadKey(itid: tid),
+                        processKey: ProcessKey(ipid: 1),
+                        state: rawState,
+                        normalizedState: normalizedState,
+                        cpu: cpu, tid: tid, pid: 1,
+                        processName: "P1", threadName: "T\(tid)",
+                        isOpenEnded: false
+                    ))
+                slices.append(
+                    TraceSlice(
+                        key: EventKey(table: .callstack, rowID: Int64(i + 1)),
+                        range: r,
+                        threadKey: ThreadKey(itid: tid),
+                        processKey: ProcessKey(ipid: 1),
+                        pid: 1, tid: tid,
+                        processName: "P1", threadName: "T\(tid)",
+                        name: names[rng.nextInt(in: 0...(names.count - 1))],
+                        category: "app",
+                        depth: 0,
+                        parentEventKey: nil,
+                        isAsync: false,
+                        isOpenEnded: false
+                    ))
             }
 
             let repo = SyntheticRepository(
@@ -319,11 +327,13 @@ final class HistoricalBugPropertyTests: XCTestCase {
                 let splitSum = thread.cpuBreakdown.reduce(Int64(0)) { $0 + $1.occupiedNs }
                 XCTAssertEqual(splitSum, thread.occupiedNs, "trial \(trial): per-CPU breakdown must sum to occupiedNs")
             }
-            let expectedSliceSum = slices
+            let expectedSliceSum =
+                slices
                 .filter { $0.range.intersects(query: range) }
                 .reduce(Int64(0)) { $0 + $1.range.clippedOverlapNs(with: range) }
             let actualAggSum = rangeResult.sliceNameAggregates.reduce(Int64(0)) { $0 + $1.totalDurationNs }
-            XCTAssertEqual(actualAggSum, expectedSliceSum, "trial \(trial): slice aggregate total must conserve clipped overlap")
+            XCTAssertEqual(
+                actualAggSum, expectedSliceSum, "trial \(trial): slice aggregate total must conserve clipped overlap")
         }
     }
 }

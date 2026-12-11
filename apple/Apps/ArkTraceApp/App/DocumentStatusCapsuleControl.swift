@@ -255,16 +255,14 @@ final class DocumentStatusCapsuleControl: NSControl {
 
             let badgeTint = currentBadgeTone.nsColor
             badgeLabel.textColor = currentBadgeTone == .neutral ? .secondaryLabelColor : badgeTint
-            badgeContainer.layer?.backgroundColor = (
-                currentBadgeTone == .neutral
-                    ? NSColor.quaternaryLabelColor.withAlphaComponent(0.32)
-                    : badgeTint.withAlphaComponent(0.12)
-            ).cgColor
-            badgeContainer.layer?.borderColor = (
-                currentBadgeTone == .neutral
-                    ? NSColor.separatorColor
-                    : badgeTint.withAlphaComponent(0.38)
-            ).cgColor
+            badgeContainer.layer?.backgroundColor =
+                (currentBadgeTone == .neutral
+                ? NSColor.quaternaryLabelColor.withAlphaComponent(0.32)
+                : badgeTint.withAlphaComponent(0.12)).cgColor
+            badgeContainer.layer?.borderColor =
+                (currentBadgeTone == .neutral
+                ? NSColor.separatorColor
+                : badgeTint.withAlphaComponent(0.38)).cgColor
         }
     }
 
@@ -302,7 +300,8 @@ final class DocumentStatusCapsuleControl: NSControl {
 
         case .loading(let stage):
             primaryText = fileName ?? String(localized: "Opening Trace")
-            let label = stage == .cacheLookup && fraction != nil
+            let label =
+                stage == .cacheLookup && fraction != nil
                 ? String(localized: "Copying trace…")
                 : stageLabel(stage)
             if let fraction {
@@ -326,7 +325,8 @@ final class DocumentStatusCapsuleControl: NSControl {
             } else {
                 detailText = ""
             }
-            badgeText = cacheHit
+            badgeText =
+                cacheHit
                 ? String(localized: "Cache Hit")
                 : String(localized: "Parsed")
             currentDotColor = .systemGreen
@@ -380,7 +380,8 @@ final class DocumentStatusCapsuleControl: NSControl {
             menu.addItem(fileItem)
 
             if let metadata = controller.metadata {
-                let cacheText = controller.cacheHit
+                let cacheText =
+                    controller.cacheHit
                     ? String(localized: "Cache Hit")
                     : String(localized: "Cache Miss")
                 let summary = "\(time(metadata.durationNs)) · \(bytes(metadata.sourceByteCount)) · \(cacheText)"
@@ -437,7 +438,8 @@ final class DocumentStatusCapsuleControl: NSControl {
             menu.addItem(header)
 
             for recent in recents {
-                let title = recent.isMissing
+                let title =
+                    recent.isMissing
                     ? "\(recent.url.lastPathComponent) (\(String(localized: "Missing")))"
                     : recent.url.lastPathComponent
                 let item = NSMenuItem(

@@ -190,17 +190,21 @@ package struct TraceAgentQueryRequest: Sendable {
         let invalid: Bool
         switch view {
         case .cpuSlices:
-            invalid = filters.rawState != nil || filters.normalizedState != nil
+            invalid =
+                filters.rawState != nil || filters.normalizedState != nil
                 || filters.name != nil || filters.minimumDurationNs != nil
                 || filters.depth != nil || filters.counterFilterID != nil
         case .threadStates:
-            invalid = filters.name != nil || filters.minimumDurationNs != nil
+            invalid =
+                filters.name != nil || filters.minimumDurationNs != nil
                 || filters.depth != nil || filters.counterFilterID != nil
         case .slices:
-            invalid = filters.cpu != nil || filters.rawState != nil
+            invalid =
+                filters.cpu != nil || filters.rawState != nil
                 || filters.normalizedState != nil || filters.counterFilterID != nil
         case .counters:
-            invalid = filters.threadKey != nil || filters.tid != nil
+            invalid =
+                filters.threadKey != nil || filters.tid != nil
                 || filters.rawState != nil || filters.normalizedState != nil
                 || filters.minimumDurationNs != nil || filters.depth != nil
                 || (filters.cpu != nil

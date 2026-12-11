@@ -131,7 +131,8 @@ public final class TraceRecentDocumentStore {
     /// without asking whether the file is still there.
     private func identity(_ url: URL) -> String {
         let directory = url.deletingLastPathComponent().resolvingSymlinksInPath()
-        return directory
+        return
+            directory
             .appending(path: url.lastPathComponent, directoryHint: .notDirectory)
             .standardizedFileURL.path
     }

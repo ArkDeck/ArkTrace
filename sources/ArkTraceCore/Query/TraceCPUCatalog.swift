@@ -8,14 +8,19 @@ package struct TraceCPUCatalogQuery: Sendable {
     package let activityLimit: Int
     package let deadline: ContinuousClock.Instant
 
-    package init(range: TraceTimeRange, limit: Int = 4_096, activityLimit: Int = 20_000,
-         deadline: ContinuousClock.Instant) throws {
+    package init(
+        range: TraceTimeRange, limit: Int = 4_096, activityLimit: Int = 20_000,
+        deadline: ContinuousClock.Instant
+    ) throws {
         try TraceEventQueryValidation.range(range)
         guard (1...4_096).contains(limit), (1...20_000).contains(activityLimit) else {
-            throw ArkTraceError(code: .invalidArgument, stage: .request,
+            throw ArkTraceError(
+                code: .invalidArgument, stage: .request,
                 message: "CPU catalog bounds are invalid")
         }
-        self.range = range; self.limit = limit; self.activityLimit = activityLimit
+        self.range = range
+        self.limit = limit
+        self.activityLimit = activityLimit
         self.deadline = deadline
     }
 }
@@ -36,7 +41,8 @@ package struct TraceCPUCatalog: Sendable {
     package let activity: TraceEventPage<TraceCPUActivity>
 
     package init(cpus: TraceEventPage<TraceCPUIdentity>, activity: TraceEventPage<TraceCPUActivity>) {
-        self.cpus = cpus; self.activity = activity
+        self.cpus = cpus
+        self.activity = activity
     }
 
     package static var unavailable: Self { Self(cpus: .unavailable, activity: .unavailable) }

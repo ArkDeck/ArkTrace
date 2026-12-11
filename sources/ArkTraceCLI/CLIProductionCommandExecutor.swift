@@ -20,12 +20,14 @@ extension TraceSession: CLIManagedTraceSession {
 /// command opens one `TraceSession`, derives human and machine output from the
 /// same bound result, and closes the session before returning to the writer.
 package struct CLIProductionCommandExecutor: CLICommandExecuting, @unchecked Sendable {
-    typealias SessionOpener = @Sendable (
-        URL, CLIGlobalOptions, CLIStoragePaths
-    ) async throws -> any CLIManagedTraceSession
-    typealias ParserIdentityProvider = @Sendable (
-        CLIGlobalOptions
-    ) async throws -> TraceParserIdentity
+    typealias SessionOpener =
+        @Sendable (
+            URL, CLIGlobalOptions, CLIStoragePaths
+        ) async throws -> any CLIManagedTraceSession
+    typealias ParserIdentityProvider =
+        @Sendable (
+            CLIGlobalOptions
+        ) async throws -> TraceParserIdentity
     typealias ToolRevisionProvider = @Sendable () throws -> String
     typealias StoragePathsProvider = @Sendable () throws -> CLIStoragePaths
     typealias SelfTestFixtureProvider = @Sendable () throws -> URL
@@ -188,9 +190,11 @@ package struct CLIProductionCommandExecutor: CLICommandExecuting, @unchecked Sen
             return try await withSession(trace: trace, options: invocation.options) { session in
                 CLIOperationStage.active?.set(.analyzing)
                 let snapshot = try await session.cliInspectSnapshot()
-                let range = try options.range ?? TraceTimeRange.query(
-                    startNs: 0, endNs: snapshot.metadata.durationNs
-                )
+                let range =
+                    try options.range
+                    ?? TraceTimeRange.query(
+                        startNs: 0, endNs: snapshot.metadata.durationNs
+                    )
                 let eventBudget = invocation.options.limits.maxEvents
                 let request = try TraceDeterministicAnalysisRequest(
                     range: range,
@@ -363,11 +367,13 @@ package struct CLIProductionCommandExecutor: CLICommandExecuting, @unchecked Sen
             ),
         ]
         if !Self.isSupportedArchitecture {
-            firstFailure = firstFailure ?? ArkTraceError(
-                code: .analysisUnsupported,
-                stage: .analyzing,
-                message: "The current architecture is not supported"
-            )
+            firstFailure =
+                firstFailure
+                ?? ArkTraceError(
+                    code: .analysisUnsupported,
+                    stage: .analyzing,
+                    message: "The current architecture is not supported"
+                )
         }
 
         let parserIdentity: TraceParserIdentity?
@@ -379,67 +385,81 @@ package struct CLIProductionCommandExecutor: CLICommandExecuting, @unchecked Sen
             throw error
         } catch {
             parserIdentity = nil
-            firstFailure = firstFailure ?? Self.doctorFailure(
-                error,
-                fallback: ArkTraceError(
-                    code: .traceStreamerUnavailable,
-                    stage: .preparing,
-                    message: "Pinned trace_streamer identity is unavailable",
-                    retryable: true
+            firstFailure =
+                firstFailure
+                ?? Self.doctorFailure(
+                    error,
+                    fallback: ArkTraceError(
+                        code: .traceStreamerUnavailable,
+                        stage: .preparing,
+                        message: "Pinned trace_streamer identity is unavailable",
+                        retryable: true
+                    )
                 )
-            )
         }
-        checks.append(try Self.doctorCheck(
-            code: "parserManifest",
-            status: parserIdentity == nil ? .failed : .ok
-        ))
-        checks.append(try Self.doctorCheck(
-            code: "parserIdentity",
-            status: parserIdentity == nil ? .failed : .ok
-        ))
+        checks.append(
+            try Self.doctorCheck(
+                code: "parserManifest",
+                status: parserIdentity == nil ? .failed : .ok
+            ))
+        checks.append(
+            try Self.doctorCheck(
+                code: "parserIdentity",
+                status: parserIdentity == nil ? .failed : .ok
+            ))
 
         let sqlite = TraceSQLiteRuntimeInfo.current
         let sqliteHealthy = !sqlite.version.isEmpty && sqlite.isThreadSafe
-        checks.append(try Self.doctorCheck(
-            code: "sqlite",
-            status: sqliteHealthy ? .ok : .failed
-        ))
+        checks.append(
+            try Self.doctorCheck(
+                code: "sqlite",
+                status: sqliteHealthy ? .ok : .failed
+            ))
         if !sqliteHealthy {
-            firstFailure = firstFailure ?? ArkTraceError(
-                code: .analysisUnsupported,
-                stage: .analyzing,
-                message: "The SQLite runtime is not supported"
-            )
+            firstFailure =
+                firstFailure
+                ?? ArkTraceError(
+                    code: .analysisUnsupported,
+                    stage: .analyzing,
+                    message: "The SQLite runtime is not supported"
+                )
         }
         let cache = Self.cacheFacts(paths.cacheDirectory)
-        let cacheStatus: CLIMachineDoctorStatus = !cache.isWritable
+        let cacheStatus: CLIMachineDoctorStatus =
+            !cache.isWritable
             ? .failed
             : cache.freeBytes == 0 ? .warning : .ok
-        checks.append(try Self.doctorCheck(
-            code: "cache",
-            status: cacheStatus
-        ))
+        checks.append(
+            try Self.doctorCheck(
+                code: "cache",
+                status: cacheStatus
+            ))
         if cacheStatus == .failed {
-            firstFailure = firstFailure ?? ArkTraceError(
-                code: .traceCacheCorrupt,
-                stage: .cacheLookup,
-                message: "The trace cache location is not usable",
-                retryable: true,
-                details: ["reason": "cacheIO"]
-            )
+            firstFailure =
+                firstFailure
+                ?? ArkTraceError(
+                    code: .traceCacheCorrupt,
+                    stage: .cacheLookup,
+                    message: "The trace cache location is not usable",
+                    retryable: true,
+                    details: ["reason": "cacheIO"]
+                )
         }
         let schemaHealthy = !TraceDatabaseStagingPreparer.schemaAdapterVersion.isEmpty
-        checks.append(try Self.doctorCheck(
-            code: "schemaAdapter",
-            status: schemaHealthy ? .ok : .failed
-        ))
+        checks.append(
+            try Self.doctorCheck(
+                code: "schemaAdapter",
+                status: schemaHealthy ? .ok : .failed
+            ))
         if !schemaHealthy {
-            firstFailure = firstFailure ?? ArkTraceError(
-                code: .internalError,
-                stage: .analyzing,
-                message: "The schema adapter identity is unavailable",
-                details: ["reason": "unsupported"]
-            )
+            firstFailure =
+                firstFailure
+                ?? ArkTraceError(
+                    code: .internalError,
+                    stage: .analyzing,
+                    message: "The schema adapter identity is unavailable",
+                    details: ["reason": "unsupported"]
+                )
         }
 
         if selfTest {
@@ -483,15 +503,17 @@ package struct CLIProductionCommandExecutor: CLICommandExecuting, @unchecked Sen
                 throw error
             } catch {
                 status = .failed
-                firstFailure = firstFailure ?? Self.doctorFailure(
-                    error,
-                    fallback: ArkTraceError(
-                        code: .traceParseFailed,
-                        stage: .parsing,
-                        message: "The bundled trace self-test failed",
-                        retryable: false
+                firstFailure =
+                    firstFailure
+                    ?? Self.doctorFailure(
+                        error,
+                        fallback: ArkTraceError(
+                            code: .traceParseFailed,
+                            stage: .parsing,
+                            message: "The bundled trace self-test failed",
+                            retryable: false
+                        )
                     )
-                )
             }
             checks.append(try Self.doctorCheck(code: "selfTest", status: status))
         }
@@ -558,7 +580,8 @@ package struct CLIProductionCommandExecutor: CLICommandExecuting, @unchecked Sen
         paths: CLIStoragePaths
     ) async throws -> any CLIManagedTraceSession {
         let parser = try options.resolveParser()
-        let policy: TraceSessionStoragePolicy = options.noCache
+        let policy: TraceSessionStoragePolicy =
+            options.noCache
             ? .ephemeral
             : .contentAddressed(cacheDirectory: paths.cacheDirectory)
         return try await TraceSession.open(
@@ -570,10 +593,12 @@ package struct CLIProductionCommandExecutor: CLICommandExecuting, @unchecked Sen
     }
 
     private static func defaultStoragePaths() throws -> CLIStoragePaths {
-        guard let root = FileManager.default.urls(
-            for: .cachesDirectory,
-            in: .userDomainMask
-        ).first else {
+        guard
+            let root = FileManager.default.urls(
+                for: .cachesDirectory,
+                in: .userDomainMask
+            ).first
+        else {
             throw ArkTraceError(
                 code: .internalError,
                 stage: .preparing,
@@ -677,19 +702,19 @@ package struct CLIProductionCommandExecutor: CLICommandExecuting, @unchecked Sen
 
     private static var isSupportedArchitecture: Bool {
         #if arch(arm64)
-        true
+            true
         #else
-        false
+            false
         #endif
     }
 
     private static var architectureName: String {
         #if arch(arm64)
-        "arm64"
+            "arm64"
         #elseif arch(x86_64)
-        "x86_64"
+            "x86_64"
         #else
-        "unsupported"
+            "unsupported"
         #endif
     }
 

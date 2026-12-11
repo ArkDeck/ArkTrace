@@ -48,9 +48,10 @@ final class LocalizationCatalogTests: XCTestCase {
 
     private func loadCatalogStrings() throws -> [String: [String: Any]] {
         let url = Self.repositoryRoot.appending(path: "apple/Apps/ArkTraceApp/Localizable.xcstrings")
-        let catalog = try JSONSerialization.jsonObject(
-            with: Data(contentsOf: url)
-        ) as? [String: Any]
+        let catalog =
+            try JSONSerialization.jsonObject(
+                with: Data(contentsOf: url)
+            ) as? [String: Any]
         return try XCTUnwrap(catalog?["strings"] as? [String: [String: Any]])
     }
 
@@ -106,9 +107,10 @@ final class LocalizationCatalogTests: XCTestCase {
     /// the English message. Every advertised language needs the complete set.
     func testEveryCatalogLanguageCoversTypedMessages() throws {
         let strings = try loadCatalogStrings()
-        let languages = Set(strings.values.flatMap {
-            ($0["localizations"] as? [String: Any])?.keys.map { $0 } ?? []
-        })
+        let languages = Set(
+            strings.values.flatMap {
+                ($0["localizations"] as? [String: Any])?.keys.map { $0 } ?? []
+            })
         for language in languages.sorted() {
             for key in Self.typedKeySymbols.keys.sorted() {
                 let entry = try XCTUnwrap(strings[key])

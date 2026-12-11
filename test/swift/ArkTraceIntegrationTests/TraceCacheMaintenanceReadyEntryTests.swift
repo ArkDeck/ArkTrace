@@ -70,8 +70,10 @@ final class TraceCacheMaintenanceReadyEntryTests: XCTestCase {
         let owners = cache.appending(path: ".staging").appending(path: ".owners")
         let sessionOwners = staging.appending(path: ".owners")
         let stale = staging.appending(path: "session-stale")
-        for url in [entry, owners, sessionOwners, stale,
-                    cache.appending(path: ".locks"), cache.appending(path: ".leases")] {
+        for url in [
+            entry, owners, sessionOwners, stale,
+            cache.appending(path: ".locks"), cache.appending(path: ".leases"),
+        ] {
             try directory(url)
         }
         let originalTrace = root.appending(path: "original.htrace")

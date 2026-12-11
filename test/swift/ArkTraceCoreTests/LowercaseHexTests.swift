@@ -35,10 +35,11 @@ final class LowercaseHexTests: XCTestCase {
         let hex = digest.lowercaseHexString()
         XCTAssertEqual(hex.utf8.count, 64)
         XCTAssertEqual(hex, reference(digest))
-        XCTAssertTrue(hex.utf8.allSatisfy { byte in
-            (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte)
-                || (UInt8(ascii: "a")...UInt8(ascii: "f")).contains(byte)
-        })
+        XCTAssertTrue(
+            hex.utf8.allSatisfy { byte in
+                (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte)
+                    || (UInt8(ascii: "a")...UInt8(ascii: "f")).contains(byte)
+            })
     }
 
     func testWorksOverArbitraryByteSequences() {

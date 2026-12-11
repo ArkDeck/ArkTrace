@@ -84,12 +84,17 @@ public struct TraceProductViewStateBackupConfiguration: Hashable, Sendable {
 
     public init(backupDirectory: URL) throws {
         let roots = [backupDirectory]
-        guard roots.allSatisfy({ $0.isFileURL && ($0.host == nil || $0.host == "" || $0.host == "localhost")
-            && $0.path.hasPrefix("/") && $0.path.utf8.count <= 4096 && !$0.path.utf8.contains(0)
-            && !$0.pathComponents.contains("..") && !$0.pathComponents.contains(".")
-            && $0.standardizedFileURL.path != "/"
-            && $0.standardizedFileURL != FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL }) else {
-            throw ArkTraceError(code: .invalidArgument, stage: .preparing,
+        guard
+            roots.allSatisfy({
+                $0.isFileURL && ($0.host == nil || $0.host == "" || $0.host == "localhost")
+                    && $0.path.hasPrefix("/") && $0.path.utf8.count <= 4096 && !$0.path.utf8.contains(0)
+                    && !$0.pathComponents.contains("..") && !$0.pathComponents.contains(".")
+                    && $0.standardizedFileURL.path != "/"
+                    && $0.standardizedFileURL != FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL
+            })
+        else {
+            throw ArkTraceError(
+                code: .invalidArgument, stage: .preparing,
                 message: "Trace view-state backup storage configuration is invalid")
         }
         self.backupDirectory = backupDirectory.standardizedFileURL
@@ -160,10 +165,13 @@ public struct TraceProductConfiguration: Hashable, Sendable {
             )
         }
         if let backup = viewStateBackup {
-            guard [cacheDirectory, stagingDirectory].allSatisfy({ root in
-                TraceProductViewStateBackupConfiguration.disjoint(root, backup.backupDirectory)
-            }) else {
-                throw ArkTraceError(code: .invalidArgument, stage: .preparing,
+            guard
+                [cacheDirectory, stagingDirectory].allSatisfy({ root in
+                    TraceProductViewStateBackupConfiguration.disjoint(root, backup.backupDirectory)
+                })
+            else {
+                throw ArkTraceError(
+                    code: .invalidArgument, stage: .preparing,
                     message: "Trace view-state backup root overlaps product storage")
             }
         }

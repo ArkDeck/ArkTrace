@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import ArkTraceCore
 
 final class TraceSliceScopeTests: XCTestCase {
@@ -8,7 +9,8 @@ final class TraceSliceScopeTests: XCTestCase {
         XCTAssertNil(try CounterQuery(range: range, deadline: deadline).scope)
         XCTAssertEqual(try CounterQuery(range: range, scope: .cpu, deadline: deadline).scope, .cpu)
         XCTAssertEqual(try CounterQuery(range: range, scope: .process, deadline: deadline).scope, .process)
-        XCTAssertThrowsError(try CounterQuery(range: range, scope: .cpu, processKey: ProcessKey(ipid: 1), deadline: deadline))
+        XCTAssertThrowsError(
+            try CounterQuery(range: range, scope: .cpu, processKey: ProcessKey(ipid: 1), deadline: deadline))
         XCTAssertThrowsError(try CounterQuery(range: range, scope: .cpu, pid: 1, deadline: deadline))
         XCTAssertThrowsError(try CounterQuery(range: range, scope: .process, cpu: 1, deadline: deadline))
     }
@@ -19,9 +21,13 @@ final class TraceSliceScopeTests: XCTestCase {
         XCTAssertTrue(try TraceSliceQuery(range: range, unattributedOnly: true, deadline: deadline).unattributedOnly)
         let key = EventKey(table: .callstack, rowID: 1)
         XCTAssertNoThrow(try TraceSliceQuery(range: range, eventKey: key, unattributedOnly: true, deadline: deadline))
-        XCTAssertThrowsError(try TraceSliceQuery(range: range, processKey: ProcessKey(ipid: 1), unattributedOnly: true, deadline: deadline))
+        XCTAssertThrowsError(
+            try TraceSliceQuery(
+                range: range, processKey: ProcessKey(ipid: 1), unattributedOnly: true, deadline: deadline))
         XCTAssertThrowsError(try TraceSliceQuery(range: range, pid: 1, unattributedOnly: true, deadline: deadline))
-        XCTAssertThrowsError(try TraceSliceQuery(range: range, threadKey: ThreadKey(itid: 1), unattributedOnly: true, deadline: deadline))
+        XCTAssertThrowsError(
+            try TraceSliceQuery(range: range, threadKey: ThreadKey(itid: 1), unattributedOnly: true, deadline: deadline)
+        )
         XCTAssertThrowsError(try TraceSliceQuery(range: range, tid: 1, unattributedOnly: true, deadline: deadline))
     }
 }

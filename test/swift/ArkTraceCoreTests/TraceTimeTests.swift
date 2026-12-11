@@ -80,10 +80,12 @@ final class TraceTimeTests: XCTestCase {
         )
         XCTAssertEqual(quality.status, .warnings)
         XCTAssertEqual(quality.warnings, ["two values clamped", "legacy warning"])
-        XCTAssertEqual(quality.issues, [
-            issue,
-            TraceDataQualityIssue(category: .unclassified, message: "legacy warning"),
-        ])
+        XCTAssertEqual(
+            quality.issues,
+            [
+                issue,
+                TraceDataQualityIssue(category: .unclassified, message: "legacy warning"),
+            ])
 
         let encoded = try JSONEncoder().encode(quality)
         XCTAssertEqual(try JSONDecoder().decode(TraceDataQuality.self, from: encoded), quality)
@@ -93,8 +95,10 @@ final class TraceTimeTests: XCTestCase {
         let data = Data(#"{"status":"warnings","warnings":["legacy"]}"#.utf8)
         let decoded = try JSONDecoder().decode(TraceDataQuality.self, from: data)
         XCTAssertEqual(decoded.status, .warnings)
-        XCTAssertEqual(decoded.issues, [
-            TraceDataQualityIssue(category: .unclassified, message: "legacy")
-        ])
+        XCTAssertEqual(
+            decoded.issues,
+            [
+                TraceDataQualityIssue(category: .unclassified, message: "legacy")
+            ])
     }
 }

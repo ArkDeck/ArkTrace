@@ -220,35 +220,39 @@ final class TraceTimelineStageViewController: NSViewController, NSPopoverDelegat
 
     private func installObservers() {
         // 1. Coarse phase + snapshot observation.
-        observations.append(MainActorObservation { [weak self] in
-            self?.syncPhaseAndSnapshot()
-        })
+        observations.append(
+            MainActorObservation { [weak self] in
+                self?.syncPhaseAndSnapshot()
+            })
 
         // 2. Selection, location, and annotations overlay observation.
-        observations.append(MainActorObservation { [weak self] in
-            self?.syncOverlays()
-        })
+        observations.append(
+            MainActorObservation { [weak self] in
+                self?.syncOverlays()
+            })
 
         // 3. Timeline keyboard focus request observation.
-        observations.append(MainActorObservation { [weak self] in
-            guard let self else { return }
-            let requestID = self.controller.timelineFocusRequestID
-            guard requestID != 0, requestID != self.lastFocusRequestID else { return }
-            self.lastFocusRequestID = requestID
-            DispatchQueue.main.async { [weak self] in
-                self?.timelineView.requestKeyboardFocus()
-            }
-        })
+        observations.append(
+            MainActorObservation { [weak self] in
+                guard let self else { return }
+                let requestID = self.controller.timelineFocusRequestID
+                guard requestID != 0, requestID != self.lastFocusRequestID else { return }
+                self.lastFocusRequestID = requestID
+                DispatchQueue.main.async { [weak self] in
+                    self?.timelineView.requestKeyboardFocus()
+                }
+            })
 
         // 4. Vertical scroll-to-group request observation.
-        observations.append(MainActorObservation { [weak self] in
-            guard let self else { return }
-            guard let request = self.controller.timelineScrollRequest,
-                request.id != self.lastScrollRequestID
-            else { return }
-            self.lastScrollRequestID = request.id
-            self.scrollTimelineVertically(to: CGFloat(request.y))
-        })
+        observations.append(
+            MainActorObservation { [weak self] in
+                guard let self else { return }
+                guard let request = self.controller.timelineScrollRequest,
+                    request.id != self.lastScrollRequestID
+                else { return }
+                self.lastScrollRequestID = request.id
+                self.scrollTimelineVertically(to: CGFloat(request.y))
+            })
     }
 
     private func syncPhaseAndSnapshot() {
@@ -434,7 +438,8 @@ final class TraceTimelineStageViewController: NSViewController, NSPopoverDelegat
         activeFlagPopover = popover
         editingFlagSessionID = sessionID
 
-        let anchorRect = hit.marker.isEmpty
+        let anchorRect =
+            hit.marker.isEmpty
             ? NSRect(x: hit.marker.origin.x, y: hit.marker.origin.y, width: 12, height: 12)
             : hit.marker
         popover.show(relativeTo: anchorRect, of: timelineView, preferredEdge: .maxY)

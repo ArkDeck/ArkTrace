@@ -184,7 +184,8 @@ public extension TraceProductConfiguration {
         try Task.checkCancellation()
         _ = try TraceBundledParserResolver(configuration: self).resolve()
         try Task.checkCancellation()
-        let roots = [cacheDirectory, stagingDirectory]
+        let roots =
+            [cacheDirectory, stagingDirectory]
             + (viewStateBackup.map { [$0.backupDirectory] } ?? [])
         for root in roots {
             try Task.checkCancellation()

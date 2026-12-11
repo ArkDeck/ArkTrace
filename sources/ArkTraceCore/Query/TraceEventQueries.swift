@@ -149,7 +149,8 @@ package struct TraceSliceQuery: Sendable {
         try TraceEventQueryValidation.range(range)
         try TraceEventQueryValidation.limit(limit)
         guard !unattributedOnly || (threadKey == nil && tid == nil && processKey == nil && pid == nil) else {
-            throw ArkTraceError(code: .invalidArgument, stage: .request,
+            throw ArkTraceError(
+                code: .invalidArgument, stage: .request,
                 message: "Unattributed slices cannot use process or thread identity filters")
         }
         if let eventKey, eventKey.table != .callstack {
@@ -249,9 +250,10 @@ package struct CounterQuery: Sendable {
     ) throws {
         try TraceEventQueryValidation.range(range)
         try TraceEventQueryValidation.limit(limit)
-        guard (cpu == nil || (processKey == nil && pid == nil)),
-              (scope != .cpu || (processKey == nil && pid == nil)),
-              (scope != .process || cpu == nil) else {
+        guard cpu == nil || (processKey == nil && pid == nil),
+            scope != .cpu || (processKey == nil && pid == nil),
+            scope != .process || cpu == nil
+        else {
             throw ArkTraceError(
                 code: .invalidArgument,
                 stage: .request,

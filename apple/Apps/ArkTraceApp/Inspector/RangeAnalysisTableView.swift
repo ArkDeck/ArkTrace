@@ -115,7 +115,8 @@ struct RangeAnalysisTableView: NSViewRepresentable {
 
         func configureColumns(_ nextColumns: [ColumnSpec], sortColumnID: String?, ascending: Bool) {
             guard let tableView else { return }
-            let columnIDsChanged = columns.map(\.id) != nextColumns.map(\.id)
+            let columnIDsChanged =
+                columns.map(\.id) != nextColumns.map(\.id)
                 || columns.map(\.title) != nextColumns.map(\.title)
             if columnIDsChanged {
                 self.columns = nextColumns
@@ -183,7 +184,8 @@ struct RangeAnalysisTableView: NSViewRepresentable {
             let alignment = columns.first(where: { $0.id == colID })?.alignment ?? .left
 
             let reuseID = NSUserInterfaceItemIdentifier("RangeCell.\(colID)")
-            let cell = (tableView.makeView(withIdentifier: reuseID, owner: self) as? RangeAnalysisTableCellView)
+            let cell =
+                (tableView.makeView(withIdentifier: reuseID, owner: self) as? RangeAnalysisTableCellView)
                 ?? RangeAnalysisTableCellView(identifier: reuseID)
             cell.configure(
                 content: content,
@@ -383,7 +385,8 @@ private final class RangeAnalysisTableCellView: NSTableCellView {
             let barTotalWidth: CGFloat = 42
             barWidthConstraint?.constant = barTotalWidth
             currentFraction = min(max(0, fraction), 1)
-            barFillWidthConstraint?.constant = max(currentFraction > 0 ? 2 : 0, barTotalWidth * CGFloat(currentFraction))
+            barFillWidthConstraint?.constant = max(
+                currentFraction > 0 ? 2 : 0, barTotalWidth * CGFloat(currentFraction))
             currentBarTone = tone
             currentDotColor = nil
 

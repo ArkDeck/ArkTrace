@@ -67,8 +67,10 @@ final class CatalogBatchTests: XCTestCase {
             recordedCPUCatalogs.append(query)
             await waitForGate()
             try Task.checkCancellation()
-            return TraceCPUCatalog(cpus: TraceEventPage(items: [TraceCPUIdentity(cpu: 0), TraceCPUIdentity(cpu: 99)],
-                truncated: false), activity: TraceEventPage(items: [], truncated: true))
+            return TraceCPUCatalog(
+                cpus: TraceEventPage(
+                    items: [TraceCPUIdentity(cpu: 0), TraceCPUIdentity(cpu: 99)],
+                    truncated: false), activity: TraceEventPage(items: [], truncated: true))
         }
 
         func processes(_ query: ProcessQuery) async throws -> BoundedPage<TraceProcess> {
@@ -239,7 +241,8 @@ final class CatalogBatchTests: XCTestCase {
         XCTAssertTrue(batch.densities.isEmpty)
 
         // One deadline is shared by every query in the batch.
-        let deadlines: [ContinuousClock.Instant?] = batch.threads.map(\.deadline)
+        let deadlines: [ContinuousClock.Instant?] =
+            batch.threads.map(\.deadline)
             + [Optional(cpuQuery.deadline)]
             + batch.counters.map { Optional($0.deadline) }
             + batch.counterSeries.map { Optional($0.deadline) }
@@ -259,7 +262,8 @@ final class CatalogBatchTests: XCTestCase {
             controller.trackGroups.map(\.id),
             ["cpu", "cpu-counter", "process:3", "unattributed"]
         )
-        XCTAssertFalse(controller.trackGroups[0].truncated, "activity truncation must not truncate the CPU identity directory")
+        XCTAssertFalse(
+            controller.trackGroups[0].truncated, "activity truncation must not truncate the CPU identity directory")
         XCTAssertEqual(controller.trackGroups[0].tracks.map(\.source), [.cpu(0), .cpu(99)])
         XCTAssertEqual(controller.trackGroups[2].title, "app [30]")
         XCTAssertEqual(controller.trackGroups[2].processKey, ProcessKey(ipid: 3))

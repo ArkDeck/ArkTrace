@@ -41,6 +41,15 @@ while IFS= read -r path; do
             # The planner cannot prove anything about a change to itself.
             select_all
             ;;
+        .swift-format|hack/lint_swift_format.sh)
+            # Swift style configuration and runner must exercise the Xcode-pinned
+            # swift-format lint step across SwiftPM and App sources.
+            swiftpm=true
+            app=true
+            ;;
+        justfile)
+            contracts=true
+            ;;
         api/*.md)
             ;;
         api/*)
@@ -103,10 +112,6 @@ while IFS= read -r path; do
         LICENSE|THIRD_PARTY_NOTICES.md|hack/*|third_party/*)
             contracts=true
             ;;
-        docs/archive/PHASE_6_SCENARIO.md)
-            # The phase6 offline gate binds this frozen scenario document.
-            contracts=true
-            ;;
         README.md|README.zh-CN.md)
             # `ShortcutCatalogTests` generates the shortcut tables in both
             # READMEs from `TraceShortcutCatalog` and fails on drift. Skipping
@@ -114,8 +119,10 @@ while IFS= read -r path; do
             # change that assertion exists to catch.
             swiftpm=true
             ;;
-        docs/*|openspec/*|*.md|.gitignore)
-            # Documentation-only paths request no compile lane on their own.
+        docs/design/DESIGN.md|docs/design/CAPTURE.md|docs/design/TRACE_STREAMER.md|docs/guides/*|docs/README.md|AGENTS.md|CHANGELOG.md|CODE_OF_CONDUCT.md|CONTRIBUTING.md|SECURITY.md|.gitignore)
+            # Retained design/guide and root markdown docs request no compile
+            # lane on their own (architecture lint still runs unconditionally
+            # in the plan job).
             ;;
         *)
             # Unknown path: fail closed.

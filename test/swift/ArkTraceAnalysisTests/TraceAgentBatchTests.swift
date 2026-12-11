@@ -1,7 +1,8 @@
-@testable import ArkTraceAnalysis
 import ArkTraceCore
 import Foundation
 import XCTest
+
+@testable import ArkTraceAnalysis
 
 final class TraceAgentBatchTests: XCTestCase {
     private final class MetricRecorder: @unchecked Sendable {
@@ -87,8 +88,11 @@ final class TraceAgentBatchTests: XCTestCase {
 
         func metadata() async throws -> TraceMetadata {
             if let metadataDelay {
-                if metadataIgnoresCancellation { try? await Task.sleep(for: metadataDelay) }
-                else { try await Task.sleep(for: metadataDelay) }
+                if metadataIgnoresCancellation {
+                    try? await Task.sleep(for: metadataDelay)
+                } else {
+                    try await Task.sleep(for: metadataDelay)
+                }
             }
             if metadataFails {
                 throw ArkTraceError(
@@ -202,14 +206,15 @@ final class TraceAgentBatchTests: XCTestCase {
         func counters(_ query: CounterQuery) async throws -> TraceEventPage<CounterSeries> {
             lastCounterPID = query.pid
             lastCounterName = query.name
-            guard traceMetadata.capabilities.cpuCounters
+            guard
+                traceMetadata.capabilities.cpuCounters
                     || traceMetadata.capabilities.processCounters
             else { return .unavailable }
             let rows = counterRows.compactMap { series -> CounterSeries? in
-                guard (query.filterID == nil || series.filterID == query.filterID),
-                    (query.cpu == nil || series.cpu == query.cpu),
-                    (query.processKey == nil || series.processKey == query.processKey),
-                    (query.pid == nil || series.pid == query.pid),
+                guard query.filterID == nil || series.filterID == query.filterID,
+                    query.cpu == nil || series.cpu == query.cpu,
+                    query.processKey == nil || series.processKey == query.processKey,
+                    query.pid == nil || series.pid == query.pid,
                     Self.matches(series.name, query.name)
                 else { return nil }
                 let samples = series.samples.filter { sample in
@@ -217,7 +222,9 @@ final class TraceAgentBatchTests: XCTestCase {
                     if let duration = sample.durationNs, duration >= 0 {
                         let (candidate, overflow) = sample.timestampNs
                             .addingReportingOverflow(duration)
-                        end = overflow ? traceMetadata.durationNs
+                        end =
+                            overflow
+                            ? traceMetadata.durationNs
                             : min(traceMetadata.durationNs, candidate)
                     } else {
                         end = traceMetadata.durationNs
@@ -671,7 +678,10 @@ final class TraceAgentBatchTests: XCTestCase {
             (try encoder.encode(result.topProcesses[0]), ["pid", "name"]),
             (try encoder.encode(result.topThreads[0]), ["tid", "pid", "name", "processName"]),
             (try encoder.encode(result.threadStateDistribution[0]), ["processKey", "tid", "pid", "normalizedState"]),
-            (try encoder.encode(result.longSlices[0]), ["category", "processKey", "threadKey", "pid", "tid", "processName", "threadName"]),
+            (
+                try encoder.encode(result.longSlices[0]),
+                ["category", "processKey", "threadKey", "pid", "tid", "processName", "threadName"]
+            ),
         ] {
             let object = try XCTUnwrap(JSONSerialization.jsonObject(with: value) as? [String: Any])
             for key in nullKeys {
@@ -813,8 +823,9 @@ final class TraceAgentBatchTests: XCTestCase {
         XCTAssertNil(unsupported.schedulingLatency.percentiles)
         XCTAssertTrue(unsupported.schedulingLatency.topSamples.isEmpty)
 
-        let observed = state(3, 80, 100, thread: thread, process: process,
-                             raw: "R", normalized: .runnable)
+        let observed = state(
+            3, 80, 100, thread: thread, process: process,
+            raw: "R", normalized: .runnable)
         let supported = try await TraceDeterministicAnalysisEngine(
             repository: Repository(cpuSlices: [running], states: [unobserved, observed])
         ).analyze(request)
@@ -1118,7 +1129,8 @@ final class TraceAgentBatchTests: XCTestCase {
     func testContextRetentionUsesActualJSONBytesAtEightMiBBoundary() async throws {
         let target = 8 * 1_024 * 1_024
         let escapedPrefix = "line\n\u{2028}😀\"\\/"
-        let largeName = escapedPrefix
+        let largeName =
+            escapedPrefix
             + String(repeating: "x", count: target - (64 * 1_024))
         let event = TraceSlice(
             key: EventKey(table: .callstack, rowID: 1),
@@ -1345,9 +1357,10 @@ final class TraceAgentBatchTests: XCTestCase {
             )
         )
         XCTAssertFalse(missing.truncation.referenceOmittedByBudget)
-        XCTAssertTrue(missing.dataQuality.issues.contains {
-            $0.category == .referentialIntegrity && $0.count == 2
-        })
+        XCTAssertTrue(
+            missing.dataQuality.issues.contains {
+                $0.category == .referentialIntegrity && $0.count == 2
+            })
 
         let retainedProcess = process(10, pid: 10)
         let laterProcess = process(20, pid: 20)
@@ -1489,7 +1502,7 @@ final class TraceAgentBatchTests: XCTestCase {
                 CounterSample(
                     key: EventKey(table: .measure, rowID: 11),
                     timestampNs: 0, value: 1, durationNs: 0
-                )
+                ),
             ]
         )
         let durationPreferred = try await TraceContextBuilder(

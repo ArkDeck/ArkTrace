@@ -138,8 +138,11 @@ package struct TraceContextSectionStatus: Hashable, Codable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(returnedCount, forKey: .returnedCount)
-        if let matchedCount { try values.encode(matchedCount, forKey: .matchedCount) }
-        else { try values.encodeNil(forKey: .matchedCount) }
+        if let matchedCount {
+            try values.encode(matchedCount, forKey: .matchedCount)
+        } else {
+            try values.encodeNil(forKey: .matchedCount)
+        }
         try values.encode(truncated, forKey: .truncated)
     }
 }
@@ -155,9 +158,10 @@ package struct TraceContextTruncation: Hashable, Codable, Sendable {
     public let referenceOmittedByBudget: Bool
 
     public var truncated: Bool {
-        referenceOmittedByBudget || [
-            processes, threads, cpuSlices, threadStates, slices, counters, summary,
-        ].contains(where: \.truncated)
+        referenceOmittedByBudget
+            || [
+                processes, threads, cpuSlices, threadStates, slices, counters, summary,
+            ].contains(where: \.truncated)
     }
 }
 
@@ -243,7 +247,8 @@ private enum TraceJSONByteCounter {
             if index.isMultiple(of: 1_024) {
                 try box.check(force: true)
                 if let maximumBytes = box.maximumBytes,
-                    box.count > maximumBytes - min(maximumBytes, count) {
+                    box.count > maximumBytes - min(maximumBytes, count)
+                {
                     throw LimitReached.maximumBytes
                 }
             }
@@ -257,7 +262,8 @@ private enum TraceJSONByteCounter {
             }
         }
         if let maximumBytes = box.maximumBytes,
-            box.count > maximumBytes - min(maximumBytes, count) {
+            box.count > maximumBytes - min(maximumBytes, count)
+        {
             throw LimitReached.maximumBytes
         }
         return count
@@ -266,7 +272,10 @@ private enum TraceJSONByteCounter {
     private static func unsignedDigitBytes(_ value: UInt64) -> Int {
         var n = value
         var digits = 1
-        while n >= 10_000 { n /= 10_000; digits += 4 }
+        while n >= 10_000 {
+            n /= 10_000
+            digits += 4
+        }
         if n >= 1_000 { return digits + 3 }
         if n >= 100 { return digits + 2 }
         if n >= 10 { return digits + 1 }
@@ -322,48 +331,65 @@ private enum TraceJSONByteCounter {
             try box.add(separator + stringBytes(key.stringValue) + 1)
         }
 
-        mutating func encodeNil(forKey key: Key) throws { try begin(key); try box.add(4) }
+        mutating func encodeNil(forKey key: Key) throws {
+            try begin(key)
+            try box.add(4)
+        }
         mutating func encode(_ value: Bool, forKey key: Key) throws {
-            try begin(key); try box.add(value ? 4 : 5)
+            try begin(key)
+            try box.add(value ? 4 : 5)
         }
         mutating func encode(_ value: String, forKey key: Key) throws {
-            try begin(key); try box.add(try checkedStringBytes(value, box: box))
+            try begin(key)
+            try box.add(try checkedStringBytes(value, box: box))
         }
         mutating func encode(_ value: Double, forKey key: Key) throws {
-            try begin(key); try box.add(try floatingBytes(value))
+            try begin(key)
+            try box.add(try floatingBytes(value))
         }
         mutating func encode(_ value: Float, forKey key: Key) throws {
-            try begin(key); try box.add(try floatingBytes(value))
+            try begin(key)
+            try box.add(try floatingBytes(value))
         }
         mutating func encode(_ value: Int, forKey key: Key) throws {
-            try begin(key); try box.add(signedDigitBytes(Int64(value)))
+            try begin(key)
+            try box.add(signedDigitBytes(Int64(value)))
         }
         mutating func encode(_ value: Int8, forKey key: Key) throws {
-            try begin(key); try box.add(signedDigitBytes(Int64(value)))
+            try begin(key)
+            try box.add(signedDigitBytes(Int64(value)))
         }
         mutating func encode(_ value: Int16, forKey key: Key) throws {
-            try begin(key); try box.add(signedDigitBytes(Int64(value)))
+            try begin(key)
+            try box.add(signedDigitBytes(Int64(value)))
         }
         mutating func encode(_ value: Int32, forKey key: Key) throws {
-            try begin(key); try box.add(signedDigitBytes(Int64(value)))
+            try begin(key)
+            try box.add(signedDigitBytes(Int64(value)))
         }
         mutating func encode(_ value: Int64, forKey key: Key) throws {
-            try begin(key); try box.add(signedDigitBytes(value))
+            try begin(key)
+            try box.add(signedDigitBytes(value))
         }
         mutating func encode(_ value: UInt, forKey key: Key) throws {
-            try begin(key); try box.add(unsignedDigitBytes(UInt64(value)))
+            try begin(key)
+            try box.add(unsignedDigitBytes(UInt64(value)))
         }
         mutating func encode(_ value: UInt8, forKey key: Key) throws {
-            try begin(key); try box.add(unsignedDigitBytes(UInt64(value)))
+            try begin(key)
+            try box.add(unsignedDigitBytes(UInt64(value)))
         }
         mutating func encode(_ value: UInt16, forKey key: Key) throws {
-            try begin(key); try box.add(unsignedDigitBytes(UInt64(value)))
+            try begin(key)
+            try box.add(unsignedDigitBytes(UInt64(value)))
         }
         mutating func encode(_ value: UInt32, forKey key: Key) throws {
-            try begin(key); try box.add(unsignedDigitBytes(UInt64(value)))
+            try begin(key)
+            try box.add(unsignedDigitBytes(UInt64(value)))
         }
         mutating func encode(_ value: UInt64, forKey key: Key) throws {
-            try begin(key); try box.add(unsignedDigitBytes(value))
+            try begin(key)
+            try box.add(unsignedDigitBytes(value))
         }
         mutating func encode<T: Encodable>(_ value: T, forKey key: Key) throws {
             try begin(key)
@@ -413,27 +439,66 @@ private enum TraceJSONByteCounter {
             if count > 0 { try box.add(1) }
             count += 1
         }
-        mutating func encodeNil() throws { try begin(); try box.add(4) }
-        mutating func encode(_ value: Bool) throws { try begin(); try box.add(value ? 4 : 5) }
+        mutating func encodeNil() throws {
+            try begin()
+            try box.add(4)
+        }
+        mutating func encode(_ value: Bool) throws {
+            try begin()
+            try box.add(value ? 4 : 5)
+        }
         mutating func encode(_ value: String) throws {
-            try begin(); try box.add(try checkedStringBytes(value, box: box))
+            try begin()
+            try box.add(try checkedStringBytes(value, box: box))
         }
         mutating func encode(_ value: Double) throws {
-            try begin(); try box.add(try floatingBytes(value))
+            try begin()
+            try box.add(try floatingBytes(value))
         }
         mutating func encode(_ value: Float) throws {
-            try begin(); try box.add(try floatingBytes(value))
+            try begin()
+            try box.add(try floatingBytes(value))
         }
-        mutating func encode(_ value: Int) throws { try begin(); try box.add(signedDigitBytes(Int64(value))) }
-        mutating func encode(_ value: Int8) throws { try begin(); try box.add(signedDigitBytes(Int64(value))) }
-        mutating func encode(_ value: Int16) throws { try begin(); try box.add(signedDigitBytes(Int64(value))) }
-        mutating func encode(_ value: Int32) throws { try begin(); try box.add(signedDigitBytes(Int64(value))) }
-        mutating func encode(_ value: Int64) throws { try begin(); try box.add(signedDigitBytes(value)) }
-        mutating func encode(_ value: UInt) throws { try begin(); try box.add(unsignedDigitBytes(UInt64(value))) }
-        mutating func encode(_ value: UInt8) throws { try begin(); try box.add(unsignedDigitBytes(UInt64(value))) }
-        mutating func encode(_ value: UInt16) throws { try begin(); try box.add(unsignedDigitBytes(UInt64(value))) }
-        mutating func encode(_ value: UInt32) throws { try begin(); try box.add(unsignedDigitBytes(UInt64(value))) }
-        mutating func encode(_ value: UInt64) throws { try begin(); try box.add(unsignedDigitBytes(value)) }
+        mutating func encode(_ value: Int) throws {
+            try begin()
+            try box.add(signedDigitBytes(Int64(value)))
+        }
+        mutating func encode(_ value: Int8) throws {
+            try begin()
+            try box.add(signedDigitBytes(Int64(value)))
+        }
+        mutating func encode(_ value: Int16) throws {
+            try begin()
+            try box.add(signedDigitBytes(Int64(value)))
+        }
+        mutating func encode(_ value: Int32) throws {
+            try begin()
+            try box.add(signedDigitBytes(Int64(value)))
+        }
+        mutating func encode(_ value: Int64) throws {
+            try begin()
+            try box.add(signedDigitBytes(value))
+        }
+        mutating func encode(_ value: UInt) throws {
+            try begin()
+            try box.add(unsignedDigitBytes(UInt64(value)))
+        }
+        mutating func encode(_ value: UInt8) throws {
+            try begin()
+            try box.add(unsignedDigitBytes(UInt64(value)))
+        }
+        mutating func encode(_ value: UInt16) throws {
+            try begin()
+            try box.add(unsignedDigitBytes(UInt64(value)))
+        }
+        mutating func encode(_ value: UInt32) throws {
+            try begin()
+            try box.add(unsignedDigitBytes(UInt64(value)))
+        }
+        mutating func encode(_ value: UInt64) throws {
+            try begin()
+            try box.add(unsignedDigitBytes(value))
+        }
         mutating func encode<T: Encodable>(_ value: T) throws {
             try begin()
             try value.encode(to: CountingEncoder(box: box, codingPath: []))
@@ -460,29 +525,66 @@ private enum TraceJSONByteCounter {
     private struct Single: SingleValueEncodingContainer {
         let box: Box
         let codingPath: [CodingKey]
-        func encodeNil() throws { try box.check(); try box.add(4) }
+        func encodeNil() throws {
+            try box.check()
+            try box.add(4)
+        }
         func encode(_ value: Bool) throws {
-            try box.check(); try box.add(value ? 4 : 5)
+            try box.check()
+            try box.add(value ? 4 : 5)
         }
         func encode(_ value: String) throws {
-            try box.check(); try box.add(try checkedStringBytes(value, box: box))
+            try box.check()
+            try box.add(try checkedStringBytes(value, box: box))
         }
         func encode(_ value: Double) throws {
-            try box.check(); try box.add(try floatingBytes(value))
+            try box.check()
+            try box.add(try floatingBytes(value))
         }
         func encode(_ value: Float) throws {
-            try box.check(); try box.add(try floatingBytes(value))
+            try box.check()
+            try box.add(try floatingBytes(value))
         }
-        func encode(_ value: Int) throws { try box.check(); try box.add(signedDigitBytes(Int64(value))) }
-        func encode(_ value: Int8) throws { try box.check(); try box.add(signedDigitBytes(Int64(value))) }
-        func encode(_ value: Int16) throws { try box.check(); try box.add(signedDigitBytes(Int64(value))) }
-        func encode(_ value: Int32) throws { try box.check(); try box.add(signedDigitBytes(Int64(value))) }
-        func encode(_ value: Int64) throws { try box.check(); try box.add(signedDigitBytes(value)) }
-        func encode(_ value: UInt) throws { try box.check(); try box.add(unsignedDigitBytes(UInt64(value))) }
-        func encode(_ value: UInt8) throws { try box.check(); try box.add(unsignedDigitBytes(UInt64(value))) }
-        func encode(_ value: UInt16) throws { try box.check(); try box.add(unsignedDigitBytes(UInt64(value))) }
-        func encode(_ value: UInt32) throws { try box.check(); try box.add(unsignedDigitBytes(UInt64(value))) }
-        func encode(_ value: UInt64) throws { try box.check(); try box.add(unsignedDigitBytes(value)) }
+        func encode(_ value: Int) throws {
+            try box.check()
+            try box.add(signedDigitBytes(Int64(value)))
+        }
+        func encode(_ value: Int8) throws {
+            try box.check()
+            try box.add(signedDigitBytes(Int64(value)))
+        }
+        func encode(_ value: Int16) throws {
+            try box.check()
+            try box.add(signedDigitBytes(Int64(value)))
+        }
+        func encode(_ value: Int32) throws {
+            try box.check()
+            try box.add(signedDigitBytes(Int64(value)))
+        }
+        func encode(_ value: Int64) throws {
+            try box.check()
+            try box.add(signedDigitBytes(value))
+        }
+        func encode(_ value: UInt) throws {
+            try box.check()
+            try box.add(unsignedDigitBytes(UInt64(value)))
+        }
+        func encode(_ value: UInt8) throws {
+            try box.check()
+            try box.add(unsignedDigitBytes(UInt64(value)))
+        }
+        func encode(_ value: UInt16) throws {
+            try box.check()
+            try box.add(unsignedDigitBytes(UInt64(value)))
+        }
+        func encode(_ value: UInt32) throws {
+            try box.check()
+            try box.add(unsignedDigitBytes(UInt64(value)))
+        }
+        func encode(_ value: UInt64) throws {
+            try box.check()
+            try box.add(unsignedDigitBytes(value))
+        }
         func encode<T: Encodable>(_ value: T) throws {
             try box.check()
             try value.encode(to: CountingEncoder(box: box, codingPath: []))
@@ -729,7 +831,8 @@ package struct TraceContextBuilder: Sendable {
                 )
                 let built = try await build(request, deadline: deadline)
                 if let cacheKey,
-                    built.byteCount <= traceContextCacheMaxEntryBytes {
+                    built.byteCount <= traceContextCacheMaxEntryBytes
+                {
                     let insertionStartedAt = ContinuousClock.now
                     traceContextResultCache.insert(
                         built.context, cost: built.byteCount, for: cacheKey
@@ -763,154 +866,154 @@ package struct TraceContextBuilder: Sendable {
         _ request: TraceContextRequest,
         deadline: ContinuousClock.Instant
     ) async throws -> (context: TraceContext, byteCount: Int) {
-            let loadStartedAt = ContinuousClock.now
-            var loaded = try await load(request, deadline: deadline)
+        let loadStartedAt = ContinuousClock.now
+        var loaded = try await load(request, deadline: deadline)
+        TracePerformanceMetrics.record(
+            scope: "traceContext",
+            operation: "load.total",
+            startedAt: loadStartedAt,
+            workUnits: Int64(loaded.candidates.count),
+            workUnit: "candidates",
+            observer: performanceObserver
+        )
+        let referencesStartedAt = ContinuousClock.now
+        try await loadReferencedDirectories(
+            &loaded,
+            maximumReferences: request.maximumRows,
+            deadline: deadline
+        )
+        TracePerformanceMetrics.record(
+            scope: "traceContext",
+            operation: "references.total",
+            startedAt: referencesStartedAt,
+            workUnits: Int64(loaded.processByKey.count + loaded.threadByKey.count),
+            workUnit: "directoryRows",
+            observer: performanceObserver
+        )
+        try Self.check(deadline)
+
+        let retentionStartedAt = ContinuousClock.now
+        defer {
             TracePerformanceMetrics.record(
                 scope: "traceContext",
-                operation: "load.total",
-                startedAt: loadStartedAt,
+                operation: "retentionAndEncoding.total",
+                startedAt: retentionStartedAt,
                 workUnits: Int64(loaded.candidates.count),
                 workUnit: "candidates",
                 observer: performanceObserver
             )
-            let referencesStartedAt = ContinuousClock.now
-            try await loadReferencedDirectories(
-                &loaded,
-                maximumReferences: request.maximumRows,
-                deadline: deadline
-            )
-            TracePerformanceMetrics.record(
-                scope: "traceContext",
-                operation: "references.total",
-                startedAt: referencesStartedAt,
-                workUnits: Int64(loaded.processByKey.count + loaded.threadByKey.count),
-                workUnit: "directoryRows",
-                observer: performanceObserver
-            )
+        }
+
+        let prepared = try prepareAssembly(loaded, deadline: deadline)
+        let fullCount = min(request.maximumEvents, loaded.candidates.count)
+        let full = try assemble(
+            prepared,
+            eventCount: fullCount,
+            directoryLimit: request.maximumRows,
+            includeExtraDirectories: true,
+            deadline: deadline
+        )
+        if let byteCount = try fittedByteCount(
+            full.context,
+            maximumBytes: request.maximumOutputBytes,
+            deadline: deadline
+        ) {
             try Self.check(deadline)
+            return (full.context, byteCount)
+        }
 
-            let retentionStartedAt = ContinuousClock.now
-            defer {
-                TracePerformanceMetrics.record(
-                    scope: "traceContext",
-                    operation: "retentionAndEncoding.total",
-                    startedAt: retentionStartedAt,
-                    workUnits: Int64(loaded.candidates.count),
-                    workUnit: "candidates",
-                    observer: performanceObserver
-                )
-            }
-
-            let prepared = try prepareAssembly(loaded, deadline: deadline)
-            let fullCount = min(request.maximumEvents, loaded.candidates.count)
-            let full = try assemble(
+        // Drop unrelated directory rows before removing retained events and
+        // their referential closure.
+        let closureOnly = try assemble(
+            prepared,
+            retainedEvents: full.retainedEvents,
+            directoryLimit: request.maximumRows,
+            includeExtraDirectories: false,
+            deadline: deadline
+        )
+        if try fittedByteCount(
+            closureOnly.context,
+            maximumBytes: request.maximumOutputBytes,
+            deadline: deadline
+        ) != nil {
+            return try maximizeDirectories(
                 prepared,
-                eventCount: fullCount,
-                directoryLimit: request.maximumRows,
-                includeExtraDirectories: true,
+                retainedEvents: closureOnly.retainedEvents,
+                lowerBound: closureOnly.requiredDirectoryCount,
+                request: request,
                 deadline: deadline
             )
-            if let byteCount = try fittedByteCount(
-                full.context,
-                maximumBytes: request.maximumOutputBytes,
-                deadline: deadline
-            ) {
-                try Self.check(deadline)
-                return (full.context, byteCount)
-            }
+        }
 
-            // Drop unrelated directory rows before removing retained events and
-            // their referential closure.
-            let closureOnly = try assemble(
+        var lower = 0
+        var upper = max(0, fullCount - 1)
+        var best: Assembly?
+        var bestEventCount = 0
+        while lower <= upper {
+            try Self.check(deadline)
+            let middle = lower + (upper - lower) / 2
+            let value = try assemble(
                 prepared,
-                retainedEvents: full.retainedEvents,
+                eventCount: middle,
                 directoryLimit: request.maximumRows,
                 includeExtraDirectories: false,
                 deadline: deadline
             )
             if try fittedByteCount(
-                closureOnly.context,
+                value.context,
                 maximumBytes: request.maximumOutputBytes,
                 deadline: deadline
             ) != nil {
-                return try maximizeDirectories(
-                    prepared,
-                    retainedEvents: closureOnly.retainedEvents,
-                    lowerBound: closureOnly.requiredDirectoryCount,
-                    request: request,
-                    deadline: deadline
-                )
-            }
-
-            var lower = 0
-            var upper = max(0, fullCount - 1)
-            var best: Assembly?
-            var bestEventCount = 0
-            while lower <= upper {
-                try Self.check(deadline)
-                let middle = lower + (upper - lower) / 2
-                let value = try assemble(
-                    prepared,
-                    eventCount: middle,
-                    directoryLimit: request.maximumRows,
-                    includeExtraDirectories: false,
-                    deadline: deadline
-                )
-                if try fittedByteCount(
-                    value.context,
-                    maximumBytes: request.maximumOutputBytes,
-                    deadline: deadline
-                ) != nil {
-                    best = value
-                    bestEventCount = middle
-                    lower = middle + 1
-                } else {
-                    upper = middle - 1
-                }
-            }
-            guard let best else {
-                let minimum = try assemble(
-                    prepared,
-                    eventCount: 0,
-                    directoryLimit: 0,
-                    includeExtraDirectories: false,
-                    deadline: deadline
-                ).context
-                try Self.check(deadline)
-                let minimumByteCount = try TraceJSONByteCounter.count(
-                    minimum, deadline: deadline
-                )
-                if minimumByteCount <= request.maximumOutputBytes {
-                    return (minimum, minimumByteCount)
-                }
-                throw ArkTraceError(
-                    code: .outputLimitExceeded,
-                    stage: .encoding,
-                    message: "The minimum Trace context exceeds its output byte budget",
-                    retryable: true,
-                    details: [
-                        "maximumBytes": String(request.maximumOutputBytes),
-                        "requiredBytes": String(minimumByteCount),
-                    ]
-                )
-            }
-            let finalEvents: RetainedEvents
-            if best.contextEventCount == bestEventCount {
-                finalEvents = best.retainedEvents
+                best = value
+                bestEventCount = middle
+                lower = middle + 1
             } else {
-                finalEvents = try retainEvents(
-                    prepared,
-                    eventCount: best.contextEventCount,
-                    deadline: deadline
-                )
+                upper = middle - 1
             }
-            return try maximizeDirectories(
+        }
+        guard let best else {
+            let minimum = try assemble(
                 prepared,
-                retainedEvents: finalEvents,
-                lowerBound: best.requiredDirectoryCount,
-                request: request,
+                eventCount: 0,
+                directoryLimit: 0,
+                includeExtraDirectories: false,
+                deadline: deadline
+            ).context
+            try Self.check(deadline)
+            let minimumByteCount = try TraceJSONByteCounter.count(
+                minimum, deadline: deadline
+            )
+            if minimumByteCount <= request.maximumOutputBytes {
+                return (minimum, minimumByteCount)
+            }
+            throw ArkTraceError(
+                code: .outputLimitExceeded,
+                stage: .encoding,
+                message: "The minimum Trace context exceeds its output byte budget",
+                retryable: true,
+                details: [
+                    "maximumBytes": String(request.maximumOutputBytes),
+                    "requiredBytes": String(minimumByteCount),
+                ]
+            )
+        }
+        let finalEvents: RetainedEvents
+        if best.contextEventCount == bestEventCount {
+            finalEvents = best.retainedEvents
+        } else {
+            finalEvents = try retainEvents(
+                prepared,
+                eventCount: best.contextEventCount,
                 deadline: deadline
             )
+        }
+        return try maximizeDirectories(
+            prepared,
+            retainedEvents: finalEvents,
+            lowerBound: best.requiredDirectoryCount,
+            request: request,
+            deadline: deadline
+        )
     }
 
     private func load(
@@ -956,7 +1059,8 @@ package struct TraceContextBuilder: Sendable {
             minimumDurationNs: request.filters.minimumDurationNs,
             depth: request.filters.depth
         )
-        let counterScopeConflict = request.filters.cpu != nil
+        let counterScopeConflict =
+            request.filters.cpu != nil
             && (request.filters.processKey != nil || request.filters.pid != nil)
         let counterFilters = try TraceAgentQueryFilters(
             cpu: counterScopeConflict ? nil : request.filters.cpu,
@@ -1258,12 +1362,13 @@ package struct TraceContextBuilder: Sendable {
         let counterRanks = loaded.counters.counters.map {
             minRankByKey[$0.sample.key] ?? absentRank
         }
-        let sortedExtraDirectories: [DirectoryEntity] = loaded.processPage.items
+        let sortedExtraDirectories: [DirectoryEntity] =
+            loaded.processPage.items
             .sorted(by: Self.processPrecedes)
             .map { .process($0.key) }
             + loaded.threadPage.items
-                .sorted(by: Self.threadPrecedes)
-                .map { .thread($0.key) }
+            .sorted(by: Self.threadPrecedes)
+            .map { .thread($0.key) }
         var qualityInputs = [
             loaded.summary.dataQuality,
             loaded.cpu.dataQuality,
@@ -1271,7 +1376,7 @@ package struct TraceContextBuilder: Sendable {
             loaded.slices.dataQuality,
             loaded.counters.dataQuality,
             TraceDataQuality(issues: loaded.processPage.dataQualityIssues),
-            TraceDataQuality(issues: loaded.threadPage.dataQualityIssues)
+            TraceDataQuality(issues: loaded.threadPage.dataQualityIssues),
         ]
         if loaded.missingReferenceCount > 0 {
             qualityInputs.append(
@@ -1325,11 +1430,13 @@ package struct TraceContextBuilder: Sendable {
             includeExtraDirectories: true,
             deadline: deadline
         ).context
-        guard var bestByteCount = try fittedByteCount(
-            best,
-            maximumBytes: request.maximumOutputBytes,
-            deadline: deadline
-        ) else {
+        guard
+            var bestByteCount = try fittedByteCount(
+                best,
+                maximumBytes: request.maximumOutputBytes,
+                deadline: deadline
+            )
+        else {
             throw ArkTraceError(
                 code: .internalError,
                 stage: .encoding,
@@ -1375,7 +1482,7 @@ package struct TraceContextBuilder: Sendable {
         }
         var states: [ThreadStateInterval] = []
         for index in loaded.states.threadStates.indices
-            where prepared.stateRanks[index] < eventCount {
+        where prepared.stateRanks[index] < eventCount {
             states.append(loaded.states.threadStates[index])
         }
         var slices: [TraceSlice] = []
@@ -1384,7 +1491,7 @@ package struct TraceContextBuilder: Sendable {
         }
         var counterSamples: [CounterSeriesIdentity: [CounterSample]] = [:]
         for index in loaded.counters.counters.indices
-            where prepared.counterRanks[index] < eventCount {
+        where prepared.counterRanks[index] < eventCount {
             if index.isMultiple(of: 1_024) { try Self.check(deadline) }
             let event = loaded.counters.counters[index]
             let identity = CounterSeriesIdentity(
@@ -1404,12 +1511,13 @@ package struct TraceContextBuilder: Sendable {
             if index.isMultiple(of: 1_024) { try Self.check(deadline) }
             let sortedSamples = counterSamples[identity]!.sorted(by: Self.counterSamplePrecedes)
             retainedCounters += sortedSamples.count
-            counters.append(CounterSeries(
-                filterID: identity.filterID, name: identity.name, scope: identity.scope,
-                cpu: identity.cpu, processKey: identity.processKey, pid: identity.pid,
-                processName: identity.processName, unit: identity.unit,
-                samples: sortedSamples
-            ))
+            counters.append(
+                CounterSeries(
+                    filterID: identity.filterID, name: identity.name, scope: identity.scope,
+                    cpu: identity.cpu, processKey: identity.processKey, pid: identity.pid,
+                    processName: identity.processName, unit: identity.unit,
+                    samples: sortedSamples
+                ))
         }
 
         var required: [DirectoryEntity] = []
@@ -1572,14 +1680,18 @@ package struct TraceContextBuilder: Sendable {
         filters: TraceAgentQueryFilters,
         deadline: ContinuousClock.Instant
     ) throws -> [Candidate] {
-        let cpuExplicit = filters.cpu != nil || filters.processKey != nil
+        let cpuExplicit =
+            filters.cpu != nil || filters.processKey != nil
             || filters.pid != nil || filters.threadKey != nil || filters.tid != nil
-        let stateExplicit = cpuExplicit || filters.rawState != nil
+        let stateExplicit =
+            cpuExplicit || filters.rawState != nil
             || filters.normalizedState != nil
-        let sliceExplicit = filters.processKey != nil || filters.pid != nil
+        let sliceExplicit =
+            filters.processKey != nil || filters.pid != nil
             || filters.threadKey != nil || filters.tid != nil || filters.name != nil
             || filters.minimumDurationNs != nil || filters.depth != nil
-        let counterExplicit = filters.counterFilterID != nil || filters.cpu != nil
+        let counterExplicit =
+            filters.counterFilterID != nil || filters.cpu != nil
             || filters.processKey != nil || filters.pid != nil
         func distance(start: Int64, duration: Int64) -> Int64? {
             guard let center = loaded.center else { return nil }
@@ -1594,39 +1706,42 @@ package struct TraceContextBuilder: Sendable {
         )
         for (index, value) in loaded.cpu.cpuSlices.enumerated() {
             if index.isMultiple(of: 1_024) { try check(deadline) }
-            values.append(Candidate(
-                key: value.key, startNs: value.startNs,
-                durationNs: value.range.durationNs,
-                explicitlyMatched: cpuExplicit,
-                centerDistanceNs: distance(
-                    start: value.startNs, duration: value.range.durationNs
-                ),
-                processKey: value.processKey, threadKey: value.threadKey
-            ))
+            values.append(
+                Candidate(
+                    key: value.key, startNs: value.startNs,
+                    durationNs: value.range.durationNs,
+                    explicitlyMatched: cpuExplicit,
+                    centerDistanceNs: distance(
+                        start: value.startNs, duration: value.range.durationNs
+                    ),
+                    processKey: value.processKey, threadKey: value.threadKey
+                ))
         }
         for (index, value) in loaded.states.threadStates.enumerated() {
             if index.isMultiple(of: 1_024) { try check(deadline) }
-            values.append(Candidate(
-                key: value.key, startNs: value.startNs,
-                durationNs: value.range.durationNs,
-                explicitlyMatched: stateExplicit,
-                centerDistanceNs: distance(
-                    start: value.startNs, duration: value.range.durationNs
-                ),
-                processKey: value.processKey, threadKey: value.threadKey
-            ))
+            values.append(
+                Candidate(
+                    key: value.key, startNs: value.startNs,
+                    durationNs: value.range.durationNs,
+                    explicitlyMatched: stateExplicit,
+                    centerDistanceNs: distance(
+                        start: value.startNs, duration: value.range.durationNs
+                    ),
+                    processKey: value.processKey, threadKey: value.threadKey
+                ))
         }
         for (index, value) in loaded.slices.slices.enumerated() {
             if index.isMultiple(of: 1_024) { try check(deadline) }
-            values.append(Candidate(
-                key: value.key, startNs: value.startNs,
-                durationNs: value.range.durationNs,
-                explicitlyMatched: sliceExplicit,
-                centerDistanceNs: distance(
-                    start: value.startNs, duration: value.range.durationNs
-                ),
-                processKey: value.processKey, threadKey: value.threadKey
-            ))
+            values.append(
+                Candidate(
+                    key: value.key, startNs: value.startNs,
+                    durationNs: value.range.durationNs,
+                    explicitlyMatched: sliceExplicit,
+                    centerDistanceNs: distance(
+                        start: value.startNs, duration: value.range.durationNs
+                    ),
+                    processKey: value.processKey, threadKey: value.threadKey
+                ))
         }
         for (index, event) in loaded.counters.counters.enumerated() {
             if index.isMultiple(of: 1_024) { try check(deadline) }
@@ -1660,7 +1775,8 @@ package struct TraceContextBuilder: Sendable {
             }
             if let lhsDistance = $0.centerDistanceNs,
                 let rhsDistance = $1.centerDistanceNs,
-                lhsDistance != rhsDistance {
+                lhsDistance != rhsDistance
+            {
                 return lhsDistance < rhsDistance
             }
             if loaded.center == nil, $0.startNs != $1.startNs {

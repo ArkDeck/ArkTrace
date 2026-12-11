@@ -1,11 +1,12 @@
-@testable import ArkTraceAnalysis
-@testable import ArkTraceCLI
 import ArkTraceCLIResourceFixtures
 import ArkTraceCore
-@testable import ArkTraceRuntime
 import ArkTraceStore
 import Foundation
 import XCTest
+
+@testable import ArkTraceAnalysis
+@testable import ArkTraceCLI
+@testable import ArkTraceRuntime
 
 final class ProductionCommandExecutorTests: XCTestCase {
     func testLicensesDeadlineCancelsAndDrainsFailingResourcePreparation() async throws {
@@ -49,9 +50,11 @@ final class ProductionCommandExecutorTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let parserURL = repositoryRoot
+        let parserURL =
+            repositoryRoot
             .appending(path: "third_party/trace-streamer/macx/trace_streamer")
-        let fixtureURL = repositoryRoot
+        let fixtureURL =
+            repositoryRoot
             .appending(path: "test/fixtures/traces/zlib.htrace")
         let root = FileManager.default.temporaryDirectory
             .appending(path: "arktrace-cli-timeout-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -196,9 +199,11 @@ final class ProductionCommandExecutorTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let parserURL = repositoryRoot
+        let parserURL =
+            repositoryRoot
             .appending(path: "third_party/trace-streamer/macx/trace_streamer")
-        let fixtureURL = repositoryRoot
+        let fixtureURL =
+            repositoryRoot
             .appending(path: "test/fixtures/traces/zlib.htrace")
         XCTAssertTrue(FileManager.default.isExecutableFile(atPath: parserURL.path))
         XCTAssertTrue(FileManager.default.isReadableFile(atPath: fixtureURL.path))
@@ -219,7 +224,8 @@ final class ProductionCommandExecutorTests: XCTestCase {
         let executor = CLIProductionCommandExecutor(
             sessionOpener: { source, options, storage in
                 let parser = try options.resolveParser()
-                let policy: TraceSessionStoragePolicy = options.noCache
+                let policy: TraceSessionStoragePolicy =
+                    options.noCache
                     ? .ephemeral
                     : .contentAddressed(cacheDirectory: storage.cacheDirectory)
                 return try await TraceSession.open(
@@ -289,26 +295,36 @@ final class ProductionCommandExecutorTests: XCTestCase {
             (["doctor"], "ArkTrace doctor"),
             (["inspect", "/Users/private/source.htrace"], "Trace SHA-256:"),
             (["summary", "/Users/private/source.htrace"], "Processes:"),
-            ([
-                "processes", "/Users/private/source.htrace", "--pid", "42",
-                "--name", "worker", "--limit", "1",
-            ], "IPID\tPID"),
-            ([
-                "threads", "/Users/private/source.htrace", "--pid", "42",
-                "--tid", "43", "--name", "worker-thread", "--limit", "1",
-            ], "ITID\tIPID"),
-            ([
-                "query", "/Users/private/source.htrace", "--view", "slices",
-                "--start-ns", "0", "--end-ns", "100", "--limit", "1",
-            ], "View: slices"),
-            ([
-                "context", "/Users/private/source.htrace", "--start-ns", "0",
-                "--end-ns", "100",
-            ], "CPU slices:"),
-            ([
-                "analyze", "/Users/private/source.htrace", "--kind", "range",
-                "--start-ns", "0", "--end-ns", "100", "--limit", "1",
-            ], "Analysis: range"),
+            (
+                [
+                    "processes", "/Users/private/source.htrace", "--pid", "42",
+                    "--name", "worker", "--limit", "1",
+                ], "IPID\tPID"
+            ),
+            (
+                [
+                    "threads", "/Users/private/source.htrace", "--pid", "42",
+                    "--tid", "43", "--name", "worker-thread", "--limit", "1",
+                ], "ITID\tIPID"
+            ),
+            (
+                [
+                    "query", "/Users/private/source.htrace", "--view", "slices",
+                    "--start-ns", "0", "--end-ns", "100", "--limit", "1",
+                ], "View: slices"
+            ),
+            (
+                [
+                    "context", "/Users/private/source.htrace", "--start-ns", "0",
+                    "--end-ns", "100",
+                ], "CPU slices:"
+            ),
+            (
+                [
+                    "analyze", "/Users/private/source.htrace", "--kind", "range",
+                    "--start-ns", "0", "--end-ns", "100", "--limit", "1",
+                ], "Analysis: range"
+            ),
         ]
 
         for (arguments, humanNeedle) in commands {
@@ -597,13 +613,14 @@ final class ProductionCommandExecutorTests: XCTestCase {
 
     func testOperationOrCleanupFailureCannotReturnSuccess() async throws {
         let environment = try CommandEnvironment()
-        environment.registry.setCloseError(ArkTraceError(
-            code: .traceParseFailed,
-            stage: .openingDatabase,
-            message: "injected close failure",
-            retryable: true,
-            details: ["reason": "sessionCleanupFailed"]
-        ))
+        environment.registry.setCloseError(
+            ArkTraceError(
+                code: .traceParseFailed,
+                stage: .openingDatabase,
+                message: "injected close failure",
+                retryable: true,
+                details: ["reason": "sessionCleanupFailed"]
+            ))
         let writer = TestOutputWriter()
         let status = await application(executor: environment.executor()).run(
             arguments: ["--json", "inspect", "trace"],
@@ -826,7 +843,6 @@ private final class SessionRegistry: @unchecked Sendable {
         lock.withLock { closeError = error }
     }
 
-
     func setNearBudgetContext(_ enabled: Bool) {
         lock.withLock { nearBudgetContext = enabled }
     }
@@ -876,7 +892,8 @@ private actor CommandSessionDouble: CLIManagedTraceSession {
         _ request: TraceSummaryRequest
     ) async throws -> CLIMachineBoundTraceResult<TraceSummary> {
         summaryRequest = request
-        let range = try request.range
+        let range =
+            try request.range
             ?? TraceTimeRange.query(startNs: 0, endNs: snapshot.metadata.durationNs)
         return CLIMachineBoundTraceResult(
             snapshot: snapshot,
@@ -903,14 +920,19 @@ private actor CommandSessionDouble: CLIManagedTraceSession {
         _ query: ProcessQuery
     ) async throws -> CLIMachineBoundTraceResult<BoundedPage<TraceProcess>> {
         processQuery = query
-        let items: [TraceProcess] = query.name == "missing" ? [] : [TraceProcess(
-            key: ProcessKey(ipid: 101),
-            pid: 42,
-            name: "worker",
-            startNs: 0,
-            endNs: 100,
-            threadCount: 1
-        )]
+        let items: [TraceProcess] =
+            query.name == "missing"
+            ? []
+            : [
+                TraceProcess(
+                    key: ProcessKey(ipid: 101),
+                    pid: 42,
+                    name: "worker",
+                    startNs: 0,
+                    endNs: 100,
+                    threadCount: 1
+                )
+            ]
         return CLIMachineBoundTraceResult(
             snapshot: snapshot,
             value: BoundedPage(items: items, truncated: !items.isEmpty && query.limit == 1)
@@ -932,7 +954,8 @@ private actor CommandSessionDouble: CLIManagedTraceSession {
             endNs: nil,
             isMainThread: false
         )
-        let items = query.pid == 42 && query.tid == 43 && query.limit >= 2
+        let items =
+            query.pid == 42 && query.tid == 43 && query.limit >= 2
             ? [
                 first,
                 TraceThread(
@@ -991,8 +1014,9 @@ private actor CommandSessionDouble: CLIManagedTraceSession {
         let empty = TraceContextSectionStatus(
             returnedCount: 0, matchedCount: 0, truncated: false
         )
-        let processes: [TraceProcess] = nearBudgetContext
-            && request.maximumOutputBytes >= 4_096
+        let processes: [TraceProcess] =
+            nearBudgetContext
+                && request.maximumOutputBytes >= 4_096
             ? (0..<6).map { index in
                 TraceProcess(
                     key: ProcessKey(ipid: Int64(index + 1)),

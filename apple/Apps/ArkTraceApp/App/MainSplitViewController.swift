@@ -115,9 +115,11 @@ final class TraceDetailSplitViewController: NSSplitViewController {
 
     init(controller: TraceDocumentController) {
         self.controller = controller
-        let savedDock = UserDefaults.standard.string(forKey: Self.inspectorDockKey)
+        let savedDock =
+            UserDefaults.standard.string(forKey: Self.inspectorDockKey)
             .flatMap(TraceInspectorDock.init(rawValue:)) ?? .trailing
-        let savedVisible = UserDefaults.standard.object(forKey: Self.inspectorVisibleKey)
+        let savedVisible =
+            UserDefaults.standard.object(forKey: Self.inspectorVisibleKey)
             as? Bool ?? true
         self.inspectorDock = savedDock
         self.isInspectorVisible = savedVisible
@@ -198,8 +200,9 @@ final class TraceDetailSplitViewController: NSSplitViewController {
         super.viewDidLayout()
         view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         let currentSize = splitView.bounds.size
-        guard abs(currentSize.width - lastObservedSize.width) >= 1
-            || abs(currentSize.height - lastObservedSize.height) >= 1
+        guard
+            abs(currentSize.width - lastObservedSize.width) >= 1
+                || abs(currentSize.height - lastObservedSize.height) >= 1
         else { return }
         lastObservedSize = currentSize
         scheduleLayoutPolicyCheck(for: currentSize)

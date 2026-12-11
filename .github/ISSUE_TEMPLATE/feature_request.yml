@@ -6,8 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Describe the journey you need. Product behavior is specified in
-        docs/design/SPECIFICATION.md. See CONTRIBUTING.md before opening a pull request.
+        Describe the journey you need. Architecture context lives in
+        docs/design/DESIGN.md and CLI contracts live in docs/guides/CLI.md.
+        See CONTRIBUTING.md before opening a pull request.
   - type: textarea
     id: problem
     attributes:

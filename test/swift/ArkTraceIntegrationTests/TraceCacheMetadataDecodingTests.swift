@@ -8,14 +8,18 @@ import XCTest
 final class TraceCacheMetadataDecodingTests: XCTestCase {
     private func fixture() throws -> TraceCacheMetadata {
         let hash = String(repeating: "a", count: 64)
-        let parser = TraceParserIdentity(name: "fixture", reportedVersion: "1", binarySHA256: hash,
+        let parser = TraceParserIdentity(
+            name: "fixture", reportedVersion: "1", binarySHA256: hash,
             upstreamRepository: "fixture", upstreamRevision: "fixture", architecture: "arm64",
             adapterVersion: "1", buildRecipeVersion: "1")
-        let key = try TraceCacheKey(traceSHA256: hash, parserBinarySHA256: hash,
+        let key = try TraceCacheKey(
+            traceSHA256: hash, parserBinarySHA256: hash,
             upstreamRevision: "fixture", schemaAdapterVersion: "1", indexSchemaVersion: 1)
-        let preparation = TraceDatabasePreparationResult(schemaAdapterVersion: "1", schemaFingerprint: "fixture",
+        let preparation = TraceDatabasePreparationResult(
+            schemaAdapterVersion: "1", schemaFingerprint: "fixture",
             indexVersion: 1, upstreamDatabaseSHA256: hash, upstreamDatabaseByteCount: 3)
-        return TraceCacheMetadata(cacheKey: key, parser: parser, sourceSHA256: hash, sourceByteCount: 3,
+        return TraceCacheMetadata(
+            cacheKey: key, parser: parser, sourceSHA256: hash, sourceByteCount: 3,
             databasePreparation: preparation, databaseByteCount: 3,
             createdAt: Date(timeIntervalSince1970: 1_700_000_000),
             lastAccessedAt: Date(timeIntervalSince1970: 1_700_000_000))
@@ -36,8 +40,9 @@ final class TraceCacheMetadataDecodingTests: XCTestCase {
 
     private func addingUnknownField(_ data: Data, at path: String) throws -> Data {
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        if path.isEmpty { object["unexpected"] = true }
-        else {
+        if path.isEmpty {
+            object["unexpected"] = true
+        } else {
             var nested = try XCTUnwrap(object[path] as? [String: Any])
             nested["unexpected"] = true
             object[path] = nested
@@ -68,7 +73,8 @@ final class TraceCacheMetadataDecodingTests: XCTestCase {
         let value = try fixture()
         let entry = cache.appending(path: value.cacheKey.traceSHA256).appending(path: value.cacheKey.parserKey)
         for directory in [entry, staging, cache.appending(path: ".locks"), cache.appending(path: ".leases")] {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true,
                 attributes: [.posixPermissions: 0o700])
         }
         let id = SHA256.hash(data: Data("\(value.cacheKey.traceSHA256):\(value.cacheKey.parserKey)".utf8))
@@ -79,7 +85,7 @@ final class TraceCacheMetadataDecodingTests: XCTestCase {
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         }
         let database = entry.appending(path: "database.sqlite")
-        let databaseBytes = Data([1, 2, 3]) // Inert inventory fixture, never opened as SQLite.
+        let databaseBytes = Data([1, 2, 3])  // Inert inventory fixture, never opened as SQLite.
         try databaseBytes.write(to: database)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: database.path)
         let metadataFile = entry.appending(path: "metadata.json")

@@ -119,13 +119,16 @@ let package = Package(
             swiftSettings: firstPartySwiftSettings
         ),
         .testTarget(name: "ArkTraceCoreTests", dependencies: ["ArkTraceCore"], path: "test/swift/ArkTraceCoreTests"),
-        .testTarget(name: "ArkTraceParserTests", dependencies: ["ArkTraceCore", "ArkTraceParser"], path: "test/swift/ArkTraceParserTests"),
+        .testTarget(
+            name: "ArkTraceParserTests", dependencies: ["ArkTraceCore", "ArkTraceParser"],
+            path: "test/swift/ArkTraceParserTests"),
         .testTarget(
             name: "ArkTraceStoreTests",
             dependencies: ["ArkTraceStore", "ArkTraceCLI"],
             path: "test/swift/ArkTraceStoreTests"
         ),
-        .testTarget(name: "ArkTraceAnalysisTests", dependencies: ["ArkTraceAnalysis"], path: "test/swift/ArkTraceAnalysisTests"),
+        .testTarget(
+            name: "ArkTraceAnalysisTests", dependencies: ["ArkTraceAnalysis"], path: "test/swift/ArkTraceAnalysisTests"),
         .testTarget(
             name: "ArkTraceRenderingTests",
             dependencies: ["ArkTraceRendering"],

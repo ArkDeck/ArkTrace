@@ -5,10 +5,11 @@
 /// deliberately strict: ASCII `0-9a-f` only, exact length, no uppercase.
 package enum ArkTraceIdentityGrammar {
     package static func isLowercaseHex(_ value: String, count: Int) -> Bool {
-        value.utf8.count == count && value.utf8.allSatisfy {
-            ($0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9"))
-                || ($0 >= UInt8(ascii: "a") && $0 <= UInt8(ascii: "f"))
-        }
+        value.utf8.count == count
+            && value.utf8.allSatisfy {
+                ($0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9"))
+                    || ($0 >= UInt8(ascii: "a") && $0 <= UInt8(ascii: "f"))
+            }
     }
 
     /// Exactly 64 lowercase hex characters — the shape of every SHA-256

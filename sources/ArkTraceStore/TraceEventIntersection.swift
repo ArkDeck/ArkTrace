@@ -59,21 +59,21 @@ package enum TraceEventIntersection {
     static func sqlPredicate(alias: String? = nil) -> String {
         let prefix = alias.map { "\($0)." } ?? ""
         return """
-        typeof(\(prefix)ts) = 'integer'
-        AND (\(prefix)dur IS NULL OR typeof(\(prefix)dur) = 'integer')
-        AND \(prefix)ts < ?
-        AND (
-            (\(prefix)dur = 0 AND \(prefix)ts >= ? AND \(prefix)ts < ?)
-            OR (
-                (\(prefix)dur IS NULL OR \(prefix)dur < 0)
-                AND \(prefix)ts < ? AND ? > ?
+            typeof(\(prefix)ts) = 'integer'
+            AND (\(prefix)dur IS NULL OR typeof(\(prefix)dur) = 'integer')
+            AND \(prefix)ts < ?
+            AND (
+                (\(prefix)dur = 0 AND \(prefix)ts >= ? AND \(prefix)ts < ?)
+                OR (
+                    (\(prefix)dur IS NULL OR \(prefix)dur < 0)
+                    AND \(prefix)ts < ? AND ? > ?
+                )
+                OR (
+                    \(prefix)dur > 0 AND \(prefix)ts < ?
+                    AND (\(prefix)ts > ? OR \(prefix)dur > ? - \(prefix)ts)
+                )
             )
-            OR (
-                \(prefix)dur > 0 AND \(prefix)ts < ?
-                AND (\(prefix)ts > ? OR \(prefix)dur > ? - \(prefix)ts)
-            )
-        )
-        """
+            """
     }
 
     static func bindings(

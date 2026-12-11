@@ -25,7 +25,10 @@ final class TraceCacheIOTests: XCTestCase {
         var calls = 0
         try TraceContentAddressedCache.writeAll(payload, descriptor: descriptor) { fd, bytes, count in
             calls += 1
-            if calls == 2 { errno = EINTR; return -1 }
+            if calls == 2 {
+                errno = EINTR
+                return -1
+            }
             return Darwin.write(fd, bytes, min(3, count))
         }
         XCTAssertGreaterThan(calls, 2)
@@ -35,10 +38,15 @@ final class TraceCacheIOTests: XCTestCase {
     func testZeroAndNonInterruptedWriteFailuresAreNotRetried() {
         for result in [0, -1] {
             var calls = 0
-            XCTAssertThrowsError(try TraceContentAddressedCache.writeAll(
-                Data("x".utf8), descriptor: -1,
-                write: { _, _, _ in calls += 1; errno = EIO; return result }
-            ))
+            XCTAssertThrowsError(
+                try TraceContentAddressedCache.writeAll(
+                    Data("x".utf8), descriptor: -1,
+                    write: { _, _, _ in
+                        calls += 1
+                        errno = EIO
+                        return result
+                    }
+                ))
             XCTAssertEqual(calls, 1)
         }
     }
@@ -54,7 +62,10 @@ final class TraceCacheIOTests: XCTestCase {
             source: source, snapshotDirectory: root,
             read: { fd, buffer, count in
                 calls += 1
-                if calls == 2 { errno = EINTR; return -1 }
+                if calls == 2 {
+                    errno = EINTR
+                    return -1
+                }
                 return Darwin.read(fd, buffer, min(5, count))
             }
         )
@@ -70,10 +81,16 @@ final class TraceCacheIOTests: XCTestCase {
         let source = root.appending(path: "input")
         try Data("source".utf8).write(to: source)
         var calls = 0
-        XCTAssertThrowsError(try TraceContentAddressedCache.scanSource(
-            source: source, snapshotDirectory: root,
-            read: { _, _, _ in calls += 1; errno = EIO; return -1 }
-        )) { error in
+        XCTAssertThrowsError(
+            try TraceContentAddressedCache.scanSource(
+                source: source, snapshotDirectory: root,
+                read: { _, _, _ in
+                    calls += 1
+                    errno = EIO
+                    return -1
+                }
+            )
+        ) { error in
             XCTAssertEqual((error as? ArkTraceError)?.code, .traceFileUnreadable)
             XCTAssertEqual((error as? ArkTraceError)?.stage, .hashing)
         }

@@ -4,8 +4,8 @@ import ArkTraceParser
 import ArkTraceRendering
 import ArkTraceRuntime
 import Foundation
-import Observation
 import OSLog
+import Observation
 
 /// Points-of-interest signposts for the app's cold-start and open chain.
 /// Signposting writes to the in-memory os_log buffer only; it must never add
@@ -296,7 +296,8 @@ public struct TraceAppErrorPresentation: Hashable, Sendable {
         let details = error.details.keys.sorted().prefix(16).map {
             "\($0)=\(String((error.details[$0] ?? "").prefix(128)))"
         }.joined(separator: ", ")
-        diagnostic = "\(error.code.rawValue) · \(error.stage.rawValue)"
+        diagnostic =
+            "\(error.code.rawValue) · \(error.stage.rawValue)"
             + (details.isEmpty ? "" : " · \(details)")
     }
 }
@@ -378,10 +379,11 @@ struct TraceOpenedDocument: Sendable {
     }
 }
 
-typealias TraceDocumentOpener = @Sendable (
-    _ source: URL,
-    _ progress: @escaping TraceProgressHandler
-) async throws -> TraceOpenedDocument
+typealias TraceDocumentOpener =
+    @Sendable (
+        _ source: URL,
+        _ progress: @escaping TraceProgressHandler
+    ) async throws -> TraceOpenedDocument
 
 @MainActor
 @Observable
@@ -671,7 +673,10 @@ public final class TraceDocumentController {
         densityResolutionTask?.cancel()
         for task in ownedTasks.values { task.cancel() }
         if let closing {
-            Task { try? await writer?.flush(); try? await closing.close() }
+            Task {
+                try? await writer?.flush()
+                try? await closing.close()
+            }
         }
     }
 
@@ -708,8 +713,9 @@ public final class TraceDocumentController {
     /// sidecar from the viewer's normalized favorite array.
     public func backupViewState(sessionID: UInt64) {
         guard !productShutdownRequested, sessionID == documentGeneration, phase == .ready, canBackupViewState,
-              !isBackingUpViewState,
-              let access = document?.viewStateAccess else { return }
+            !isBackingUpViewState,
+            let access = document?.viewStateAccess
+        else { return }
         let generation = documentGeneration, writer = viewStateWriter
         isBackingUpViewState = true
         viewStateBackup = nil
@@ -717,7 +723,10 @@ public final class TraceDocumentController {
         backupTask = ownedTask { [weak self] in
             guard let self else { return }
             defer {
-                if generation == self.documentGeneration { self.isBackingUpViewState = false; self.backupTask = nil }
+                if generation == self.documentGeneration {
+                    self.isBackingUpViewState = false
+                    self.backupTask = nil
+                }
             }
             do {
                 try await writer?.flush()
@@ -768,7 +777,10 @@ public final class TraceDocumentController {
         viewStateWriter = nil
         do {
             try await Self.flushAndClose(writer, document: closing)
-            if documentID == closingID { document = nil; documentID = nil }
+            if documentID == closingID {
+                document = nil
+                documentID = nil
+            }
             guard generation == documentGeneration else { return }
             document = nil
             viewStateWriter = nil
@@ -805,15 +817,16 @@ public final class TraceDocumentController {
             let residuals = pendingCleanupDocuments
             pendingCleanupDocuments = []
             for residual in residuals {
-                do { try await residual.close() }
-                catch {
+                do { try await residual.close() } catch {
                     pendingCleanupDocuments.append(residual)
                     failure = error
                 }
             }
             var persistenceError: (any Error)?
-            do { try await viewStateWriter?.flush(); viewStateWriter = nil }
-            catch { persistenceError = error }
+            do {
+                try await viewStateWriter?.flush()
+                viewStateWriter = nil
+            } catch { persistenceError = error }
             do {
                 if let document { try await document.close() }
                 document = nil
@@ -861,8 +874,10 @@ public final class TraceDocumentController {
     }
 
     private func closeUnpublishedDocument(_ opened: TraceOpenedDocument) async -> (any Error)? {
-        do { try await opened.close(); return nil }
-        catch {
+        do {
+            try await opened.close()
+            return nil
+        } catch {
             pendingCleanupDocuments.append(opened)
             if pendingCleanupError == nil { pendingCleanupError = error }
             return error
@@ -871,7 +886,8 @@ public final class TraceDocumentController {
 
     /// A failed save remains visible, but cannot prevent native lease cleanup.
     /// Cleanup failure takes priority so the caller can retry that barrier.
-    private static func flushAndClose(_ writer: TraceViewStateWriteQueue?, document: TraceOpenedDocument?) async throws {
+    private static func flushAndClose(_ writer: TraceViewStateWriteQueue?, document: TraceOpenedDocument?) async throws
+    {
         var persistenceError: (any Error)?
         do { try await writer?.flush() } catch { persistenceError = error }
         if let document { try await document.close() }
@@ -972,9 +988,11 @@ public final class TraceDocumentController {
         _ transform: (TrackDescriptor) -> TrackDescriptor
     ) {
         for groupIndex in trackGroups.indices {
-            guard let trackIndex = trackGroups[groupIndex].tracks.firstIndex(where: {
-                $0.id == id
-            }) else { continue }
+            guard
+                let trackIndex = trackGroups[groupIndex].tracks.firstIndex(where: {
+                    $0.id == id
+                })
+            else { continue }
             trackGroups[groupIndex].tracks[trackIndex] = transform(
                 trackGroups[groupIndex].tracks[trackIndex]
             )
@@ -1103,7 +1121,8 @@ public final class TraceDocumentController {
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     guard let self, self.documentGeneration == generation,
-                        self.selectedRange == range else { return }
+                        self.selectedRange == range
+                    else { return }
                     self.rangeAnalysis = value
                     self.announce(.rangeAnalysisComplete)
                 }
@@ -1366,8 +1385,9 @@ public final class TraceDocumentController {
     /// snapshots and begins immediately; document close/replacement drains it.
     private func persistViewState() {
         guard !productShutdownRequested else { return }
-        viewStateWriter?.submit(TraceViewStateStore.Restored(
-            annotations: annotations, favoriteTrackIDs: favoriteTrackIDs))
+        viewStateWriter?.submit(
+            TraceViewStateStore.Restored(
+                annotations: annotations, favoriteTrackIDs: favoriteTrackIDs))
     }
 
     private func allocateAnnotationID() -> Int {
@@ -1431,10 +1451,11 @@ public final class TraceDocumentController {
             uniquingKeysWith: { first, _ in first }
         )
         var seen = Set<TimelineTrackID>()
-        return Array(favoriteTrackIDs.compactMap { id -> TrackDescriptor? in
-            guard let track = byID[id], seen.insert(id).inserted else { return nil }
-            return track
-        }.prefix(Self.maximumFavoriteTracks))
+        return Array(
+            favoriteTrackIDs.compactMap { id -> TrackDescriptor? in
+                guard let track = byID[id], seen.insert(id).inserted else { return nil }
+                return track
+            }.prefix(Self.maximumFavoriteTracks))
     }
 
     /// A pinned area only helps while it stays scannable; past this it is just
@@ -1512,8 +1533,9 @@ public final class TraceDocumentController {
             verticalOffsetPoints >= 0, heightPoints > 0,
             let old = snapshot?.viewport
         else { return }
-        guard abs(old.verticalOffsetPoints - verticalOffsetPoints) >= 1
-            || abs(old.heightPoints - heightPoints) >= 1
+        guard
+            abs(old.verticalOffsetPoints - verticalOffsetPoints) >= 1
+                || abs(old.heightPoints - heightPoints) >= 1
         else { return }
         do {
             let viewport = try TimelineViewport(
@@ -1523,10 +1545,12 @@ public final class TraceDocumentController {
                 verticalOffsetPoints: verticalOffsetPoints,
                 generation: nextViewportGeneration()
             )
-            snapshot = snapshot?.displaying(viewport: viewport, isLoading: true) ?? TimelineSnapshot(
-                viewport: viewport, tracks: [], generation: viewport.generation,
-                dataQuality: TraceDataQuality(), isLoading: true
-            )
+            snapshot =
+                snapshot?.displaying(viewport: viewport, isLoading: true)
+                ?? TimelineSnapshot(
+                    viewport: viewport, tracks: [], generation: viewport.generation,
+                    dataQuality: TraceDataQuality(), isLoading: true
+                )
             scheduleSnapshot(preference: .automatic)
         } catch {
             presentNonfatal(error, generation: documentGeneration)
@@ -1552,8 +1576,7 @@ public final class TraceDocumentController {
     public func refreshCacheInventory() async {
         guard !productShutdownRequested, let maintenance else { return }
         await ownedTask { [self] in
-            do { cacheInventory = try await maintenance.inventory() }
-            catch {
+            do { cacheInventory = try await maintenance.inventory() } catch {
                 rememberCleanupFailure(error)
                 presentNonfatal(error, generation: documentGeneration)
             }
@@ -1626,7 +1649,11 @@ public final class TraceDocumentController {
         var opened: TraceOpenedDocument?
         do {
             try await Self.flushAndClose(previousWriter, document: previous)
-            if documentID == previousID { document = nil; documentID = nil; viewStateWriter = nil }
+            if documentID == previousID {
+                document = nil
+                documentID = nil
+                viewStateWriter = nil
+            }
             guard generation == documentGeneration, !Task.isCancelled else { return }
             document = nil
             viewStateWriter = nil
@@ -1691,9 +1718,11 @@ public final class TraceDocumentController {
             document = opened
             documentID = generation
             viewStateWriter = access.map { access in
-                TraceViewStateWriteQueue(save: { try await access.save($0) }, failed: { [weak self] error in
-                    self?.presentNonfatal(error, generation: generation)
-                })
+                TraceViewStateWriteQueue(
+                    save: { try await access.save($0) },
+                    failed: { [weak self] error in
+                        self?.presentNonfatal(error, generation: generation)
+                    })
             }
             // Restore this trace's bookmarks. Keyed by content hash, so the
             // same bytes bring back the same annotations wherever they live now.
@@ -1751,10 +1780,12 @@ public final class TraceDocumentController {
                 verticalOffsetPoints: old.verticalOffsetPoints,
                 generation: nextViewportGeneration()
             )
-            snapshot = snapshot?.displaying(viewport: viewport, isLoading: true) ?? TimelineSnapshot(
-                viewport: viewport, tracks: [], generation: viewport.generation,
-                dataQuality: TraceDataQuality(), isLoading: true
-            )
+            snapshot =
+                snapshot?.displaying(viewport: viewport, isLoading: true)
+                ?? TimelineSnapshot(
+                    viewport: viewport, tracks: [], generation: viewport.generation,
+                    dataQuality: TraceDataQuality(), isLoading: true
+                )
             scheduleSnapshot(preference: .automatic)
         } catch {
             presentNonfatal(error, generation: documentGeneration)
@@ -1800,9 +1831,11 @@ public final class TraceDocumentController {
                     focusedEventKey: focusedEventKey,
                     deadline: ContinuousClock.now.advanced(by: .seconds(10))
                 )
-                guard let loaded = try await self?.loader.load(
-                    request, repository: repository
-                ), !Task.isCancelled else { return }
+                guard
+                    let loaded = try await self?.loader.load(
+                        request, repository: repository
+                    ), !Task.isCancelled
+                else { return }
                 await MainActor.run {
                     guard let self,
                         self.documentGeneration == documentGeneration,
@@ -2001,8 +2034,9 @@ public final class TraceDocumentController {
     }
 
     private func processGroupID(forThread threadKey: ThreadKey) -> String {
-        guard let processKey = catalogThreads.first(where: { $0.key == threadKey })?
-            .processKey
+        guard
+            let processKey = catalogThreads.first(where: { $0.key == threadKey })?
+                .processKey
         else { return TraceTrackGroup.unattributedGroupID() }
         return TraceTrackGroup.processGroupID(processKey)
     }
@@ -2139,14 +2173,16 @@ public final class TraceDocumentController {
         // Identity discovery and the lightweight activity sample are separate
         // from event detail. All catalog reads share the same deadline.
         let wantsCpuCatalog = metadata.capabilities.cpuScheduling
-        let wantsCounters = metadata.capabilities.cpuCounters
+        let wantsCounters =
+            metadata.capabilities.cpuCounters
             || metadata.capabilities.processCounters
         let batch = try TraceRepositoryEventBatch(
             counterSeries: wantsCounters
                 ? [CounterSeriesQuery(range: range, limit: 2_000, deadline: deadline)] : [],
             threads: [ThreadQuery(limit: 1_000, deadline: deadline)]
         )
-        async let cpuCatalogRead: TraceCPUCatalog = wantsCpuCatalog
+        async let cpuCatalogRead: TraceCPUCatalog =
+            wantsCpuCatalog
             ? repository.cpuCatalog(TraceCPUCatalogQuery(range: range, deadline: deadline))
             : .unavailable
         let batchResult = try await repository.eventBatch(batch)
@@ -2162,7 +2198,8 @@ public final class TraceDocumentController {
         // Lanes come from the series directory, not from a page of samples: a
         // sample page is bounded by samples, so one busy series hides the rest
         // (a real capture puts 13 of its 66 series in the first 2,000 samples).
-        let counterPage: TraceEventPage<CounterSeriesDescriptor> = wantsCounters
+        let counterPage: TraceEventPage<CounterSeriesDescriptor> =
+            wantsCounters
             ? (batchResult.counterSeries.first ?? .unavailable)
             : .unavailable
         let cpus = cpuPage.items.map(\.cpu)
@@ -2343,9 +2380,11 @@ public final class TraceDocumentController {
                 )
             )
             guard !tracks.isEmpty else { continue }
-            let name = processThreads.compactMap(\.processName).first
+            let name =
+                processThreads.compactMap(\.processName).first
                 ?? countersByProcess[key]?.compactMap(\.processName).first
-            let pid = processThreads.compactMap(\.pid).first
+            let pid =
+                processThreads.compactMap(\.pid).first
                 ?? countersByProcess[key]?.compactMap(\.pid).first
             groups.append(
                 TraceTrackGroup(
@@ -2442,7 +2481,8 @@ public final class TraceDocumentController {
         var seen: Set<String> = []
         var result: [TrackDescriptor] = []
         for item in series {
-            let source: TimelineTrackSource = item.scope == .cpu
+            let source: TimelineTrackSource =
+                item.scope == .cpu
                 ? .cpuCounter(filterID: item.filterID, cpu: item.cpu)
                 : .processCounter(filterID: item.filterID, processKey: item.processKey)
             let id = source.stableID.rawValue

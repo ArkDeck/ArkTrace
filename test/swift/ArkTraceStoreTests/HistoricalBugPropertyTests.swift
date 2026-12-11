@@ -79,14 +79,14 @@ final class HistoricalBugPropertyTests: XCTestCase {
             let insideSlices = rng.nextInt(in: 1...12)
 
             var sql = """
-            CREATE TABLE trace_range (start_ts INTEGER, end_ts INTEGER);
-            INSERT INTO trace_range VALUES (1000, 10000);
-            CREATE TABLE process (ipid INTEGER, pid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER);
-            CREATE TABLE thread (itid INTEGER, tid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER, ipid INTEGER);
-            CREATE TABLE sched_slice (id INTEGER, ts INTEGER, dur INTEGER, cpu INTEGER, itid INTEGER, ipid INTEGER);
-            CREATE TABLE thread_state (id INTEGER, ts INTEGER, dur INTEGER, cpu INTEGER, itid INTEGER, state TEXT);
-            CREATE TABLE callstack (id INTEGER, ts INTEGER, dur INTEGER, callid INTEGER, name TEXT);
-            """
+                CREATE TABLE trace_range (start_ts INTEGER, end_ts INTEGER);
+                INSERT INTO trace_range VALUES (1000, 10000);
+                CREATE TABLE process (ipid INTEGER, pid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER);
+                CREATE TABLE thread (itid INTEGER, tid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER, ipid INTEGER);
+                CREATE TABLE sched_slice (id INTEGER, ts INTEGER, dur INTEGER, cpu INTEGER, itid INTEGER, ipid INTEGER);
+                CREATE TABLE thread_state (id INTEGER, ts INTEGER, dur INTEGER, cpu INTEGER, itid INTEGER, state TEXT);
+                CREATE TABLE callstack (id INTEGER, ts INTEGER, dur INTEGER, callid INTEGER, name TEXT);
+                """
             for i in 1...nullStartCount {
                 sql += "INSERT INTO process VALUES (\(i), \(100 + i), 'null-start-\(i)', NULL, NULL);\n"
             }
@@ -113,7 +113,7 @@ final class HistoricalBugPropertyTests: XCTestCase {
                 try TraceSummaryQuery(
                     range: queryRange,
                     maximumRowsPerSection: 100,
-                    maximumEventsPerSection: 10, // Deliberately smaller than `prefixSlices`!
+                    maximumEventsPerSection: 10,  // Deliberately smaller than `prefixSlices`!
                     deadline: .now.advanced(by: .seconds(5))
                 )
             )
@@ -142,20 +142,20 @@ final class HistoricalBugPropertyTests: XCTestCase {
             let useProcessMeasure = (trial % 2 == 0)
 
             var sql = """
-            CREATE TABLE trace_range (start_ts INTEGER, end_ts INTEGER);
-            INSERT INTO trace_range VALUES (1000, 10000);
-            CREATE TABLE process (ipid INTEGER, pid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER);
-            INSERT INTO process VALUES (1, 100, 'app', 1000, 10000);
-            CREATE TABLE thread (itid INTEGER, tid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER, ipid INTEGER);
-            INSERT INTO thread VALUES (1, 100, 'main', 1000, 10000, 1);
-            CREATE TABLE sched_slice (id INTEGER, ts INTEGER, dur INTEGER, cpu INTEGER, itid INTEGER, ipid INTEGER);
-            INSERT INTO sched_slice VALUES (1, 1100, 100, 0, 1, 1);
-            CREATE TABLE thread_state (id INTEGER, ts INTEGER, dur INTEGER, cpu INTEGER, itid INTEGER, state TEXT);
-            CREATE TABLE callstack (id INTEGER, ts INTEGER, dur INTEGER, callid INTEGER, name TEXT);
-            CREATE TABLE cpu_measure_filter (id INTEGER, name TEXT, cpu INTEGER);
-            CREATE TABLE process_measure_filter (id INTEGER, name TEXT, ipid INTEGER);
-            CREATE TABLE measure (ts INTEGER, value INTEGER, filter_id INTEGER);
-            """
+                CREATE TABLE trace_range (start_ts INTEGER, end_ts INTEGER);
+                INSERT INTO trace_range VALUES (1000, 10000);
+                CREATE TABLE process (ipid INTEGER, pid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER);
+                INSERT INTO process VALUES (1, 100, 'app', 1000, 10000);
+                CREATE TABLE thread (itid INTEGER, tid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER, ipid INTEGER);
+                INSERT INTO thread VALUES (1, 100, 'main', 1000, 10000, 1);
+                CREATE TABLE sched_slice (id INTEGER, ts INTEGER, dur INTEGER, cpu INTEGER, itid INTEGER, ipid INTEGER);
+                INSERT INTO sched_slice VALUES (1, 1100, 100, 0, 1, 1);
+                CREATE TABLE thread_state (id INTEGER, ts INTEGER, dur INTEGER, cpu INTEGER, itid INTEGER, state TEXT);
+                CREATE TABLE callstack (id INTEGER, ts INTEGER, dur INTEGER, callid INTEGER, name TEXT);
+                CREATE TABLE cpu_measure_filter (id INTEGER, name TEXT, cpu INTEGER);
+                CREATE TABLE process_measure_filter (id INTEGER, name TEXT, ipid INTEGER);
+                CREATE TABLE measure (ts INTEGER, value INTEGER, filter_id INTEGER);
+                """
             if useProcessMeasure {
                 sql += "CREATE TABLE process_measure (ts INTEGER, value INTEGER, filter_id INTEGER);\n"
             }
@@ -220,19 +220,19 @@ final class HistoricalBugPropertyTests: XCTestCase {
             var expectedArgSetByRow: [Int64: Int64?] = [:]
 
             var sql = """
-            CREATE TABLE trace_range (start_ts INTEGER, end_ts INTEGER);
-            INSERT INTO trace_range VALUES (1000, 10000);
-            CREATE TABLE process (ipid INTEGER, pid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER);
-            INSERT INTO process VALUES (-2, 200, 'neg-proc', 1000, 10000);
-            INSERT INTO process VALUES (0, 0, 'swapper', 1000, 10000);
-            INSERT INTO process VALUES (1, 100, X'deadbeef', 1000, 10000);
-            CREATE TABLE thread (itid INTEGER, tid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER, ipid INTEGER);
-            INSERT INTO thread VALUES (1, 100, X'cafe', 1000, 10000, 1);
-            INSERT INTO thread VALUES (2, 200, 'neg-thread', 1000, 10000, -2);
-            CREATE TABLE sched_slice (id INTEGER, ts INTEGER, dur INTEGER, cpu INTEGER, itid INTEGER, ipid INTEGER);
-            CREATE TABLE thread_state (id INTEGER, ts INTEGER, dur INTEGER, cpu INTEGER, itid INTEGER, state TEXT);
-            CREATE TABLE callstack (id INTEGER, ts INTEGER, dur INTEGER, callid INTEGER, name TEXT, argsetid INTEGER);
-            """
+                CREATE TABLE trace_range (start_ts INTEGER, end_ts INTEGER);
+                INSERT INTO trace_range VALUES (1000, 10000);
+                CREATE TABLE process (ipid INTEGER, pid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER);
+                INSERT INTO process VALUES (-2, 200, 'neg-proc', 1000, 10000);
+                INSERT INTO process VALUES (0, 0, 'swapper', 1000, 10000);
+                INSERT INTO process VALUES (1, 100, X'deadbeef', 1000, 10000);
+                CREATE TABLE thread (itid INTEGER, tid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER, ipid INTEGER);
+                INSERT INTO thread VALUES (1, 100, X'cafe', 1000, 10000, 1);
+                INSERT INTO thread VALUES (2, 200, 'neg-thread', 1000, 10000, -2);
+                CREATE TABLE sched_slice (id INTEGER, ts INTEGER, dur INTEGER, cpu INTEGER, itid INTEGER, ipid INTEGER);
+                CREATE TABLE thread_state (id INTEGER, ts INTEGER, dur INTEGER, cpu INTEGER, itid INTEGER, state TEXT);
+                CREATE TABLE callstack (id INTEGER, ts INTEGER, dur INTEGER, callid INTEGER, name TEXT, argsetid INTEGER);
+                """
             for i in 1...invalidSchedRows {
                 sql += "INSERT INTO sched_slice VALUES (\(i), \(1100 + i * 20), 10, 0, 1, 1);\n"
             }
@@ -251,10 +251,12 @@ final class HistoricalBugPropertyTests: XCTestCase {
 
             let range = try TraceTimeRange.query(startNs: 0, endNs: 9_000)
             let withArgs = try await repo.slices(
-                TraceSliceQuery(range: range, includesArgumentSet: true, limit: 100, deadline: .now.advanced(by: .seconds(5)))
+                TraceSliceQuery(
+                    range: range, includesArgumentSet: true, limit: 100, deadline: .now.advanced(by: .seconds(5)))
             )
             let withoutArgs = try await repo.slices(
-                TraceSliceQuery(range: range, includesArgumentSet: false, limit: 100, deadline: .now.advanced(by: .seconds(5)))
+                TraceSliceQuery(
+                    range: range, includesArgumentSet: false, limit: 100, deadline: .now.advanced(by: .seconds(5)))
             )
             XCTAssertEqual(withArgs.items.count, sliceCount)
             for slice in withArgs.items {
@@ -278,10 +280,12 @@ final class HistoricalBugPropertyTests: XCTestCase {
             )
 
             let density = try await repo.density(
-                try TraceDensityQuery(range: range, source: .cpu(0), bucketCount: 16, deadline: .now.advanced(by: .seconds(5)))
+                try TraceDensityQuery(
+                    range: range, source: .cpu(0), bucketCount: 16, deadline: .now.advanced(by: .seconds(5)))
             )
             let bucketSum = density.buckets.reduce(Int64(0)) { $0 + $1.eventCount }
-            XCTAssertEqual(bucketSum, Int64(invalidSchedRows + 1), "trial \(trial): density buckets must conserve eventCount")
+            XCTAssertEqual(
+                bucketSum, Int64(invalidSchedRows + 1), "trial \(trial): density buckets must conserve eventCount")
         }
     }
 
@@ -327,15 +331,15 @@ final class HistoricalBugPropertyTests: XCTestCase {
     /// rather than completing successfully.
     func testPropertySchemaValidationObservesCancellation() async throws {
         let sql = """
-        CREATE TABLE trace_range (start_ts INTEGER, end_ts INTEGER);
-        INSERT INTO trace_range VALUES (1000, 2000);
-        CREATE TABLE process (ipid INTEGER, pid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER);
-        INSERT INTO process VALUES (1, 100, 'p', 1000, 2000);
-        CREATE TABLE thread (itid INTEGER, tid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER, ipid INTEGER);
-        INSERT INTO thread VALUES (1, 100, 't', 1000, 2000, 1);
-        CREATE TABLE sched_slice (id INTEGER, ts INTEGER, dur INTEGER, cpu INTEGER, itid INTEGER, ipid INTEGER);
-        INSERT INTO sched_slice VALUES (1, 1100, 100, 0, 1, 1);
-        """
+            CREATE TABLE trace_range (start_ts INTEGER, end_ts INTEGER);
+            INSERT INTO trace_range VALUES (1000, 2000);
+            CREATE TABLE process (ipid INTEGER, pid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER);
+            INSERT INTO process VALUES (1, 100, 'p', 1000, 2000);
+            CREATE TABLE thread (itid INTEGER, tid INTEGER, name TEXT, start_ts INTEGER, end_ts INTEGER, ipid INTEGER);
+            INSERT INTO thread VALUES (1, 100, 't', 1000, 2000, 1);
+            CREATE TABLE sched_slice (id INTEGER, ts INTEGER, dur INTEGER, cpu INTEGER, itid INTEGER, ipid INTEGER);
+            INSERT INTO sched_slice VALUES (1, 1100, 100, 0, 1, 1);
+            """
         let url = FileManager.default.temporaryDirectory
             .appending(path: "arktrace-prop-cancel-\(UUID().uuidString).sqlite")
         defer { try? FileManager.default.removeItem(at: url) }

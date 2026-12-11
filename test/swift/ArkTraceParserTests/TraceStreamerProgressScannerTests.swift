@@ -1,6 +1,7 @@
 import ArkTraceCore
-@testable import ArkTraceParser
 import XCTest
+
+@testable import ArkTraceParser
 
 /// The pinned parser reports its own read position; these lock the reading of
 /// it, because the progress bar over a minute-long open is only as honest as

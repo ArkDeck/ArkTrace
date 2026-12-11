@@ -150,9 +150,11 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
         willBeInsertedIntoToolbar flag: Bool
     ) -> NSToolbarItem? {
-        guard let pane = SettingsPane.allCases.first(where: {
-            $0.toolbarItemIdentifier == itemIdentifier
-        }) else { return nil }
+        guard
+            let pane = SettingsPane.allCases.first(where: {
+                $0.toolbarItemIdentifier == itemIdentifier
+            })
+        else { return nil }
         let item = NSToolbarItem(itemIdentifier: itemIdentifier)
         let title = pane.localizedTitle
         item.label = title

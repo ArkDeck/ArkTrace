@@ -43,8 +43,10 @@ final class MigrationCacheMetadataTests: XCTestCase {
             } else {
                 changed["sourcePath"] = "/private/user/source"
             }
-            XCTAssertThrowsError(try decoder.decode(TraceCacheMetadata.self,
-                from: JSONSerialization.data(withJSONObject: changed)))
+            XCTAssertThrowsError(
+                try decoder.decode(
+                    TraceCacheMetadata.self,
+                    from: JSONSerialization.data(withJSONObject: changed)))
         }
     }
 }

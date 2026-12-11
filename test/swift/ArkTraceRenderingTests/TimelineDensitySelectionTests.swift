@@ -1,7 +1,8 @@
 import AppKit
 import ArkTraceCore
-@testable import ArkTraceRendering
 import XCTest
+
+@testable import ArkTraceRendering
 
 /// Pressing a density band.
 ///

@@ -1,9 +1,10 @@
 import ArkTraceAnalysis
-@testable import ArkTraceCLI
 import ArkTraceCore
 import Dispatch
 import Foundation
 import XCTest
+
+@testable import ArkTraceCLI
 
 final class MachineContractTests: XCTestCase {
     func testGlobalDeadlineCancelsExecutionWithoutPartialJSON() async throws {
@@ -324,9 +325,10 @@ final class MachineContractTests: XCTestCase {
         )
         XCTAssertEqual(outputStatus, 7)
         XCTAssertEqual(humanWriter.stdoutWrites, 0)
-        XCTAssertTrue(String(decoding: humanWriter.stderr, as: UTF8.self).contains(
-            "OUTPUT_LIMIT_EXCEEDED"
-        ))
+        XCTAssertTrue(
+            String(decoding: humanWriter.stderr, as: UTF8.self).contains(
+                "OUTPUT_LIMIT_EXCEEDED"
+            ))
     }
 
     func testSignalMonitorCancelsOnceThenAllowsForcedExit() throws {
@@ -496,11 +498,12 @@ final class MachineContractTests: XCTestCase {
             (ArkTraceCLITool.name, ArkTraceCLITool.version, "forged"),
             (ArkTraceCLITool.name, ArkTraceCLITool.version, String(repeating: "F", count: 64)),
         ] {
-            XCTAssertThrowsError(try CLIMachineTool(
-                name: name,
-                version: version,
-                buildRevision: revision
-            ))
+            XCTAssertThrowsError(
+                try CLIMachineTool(
+                    name: name,
+                    version: version,
+                    buildRevision: revision
+                ))
         }
     }
 
@@ -509,41 +512,48 @@ final class MachineContractTests: XCTestCase {
             let emptyRows: [Int]
             let unknownNs: Int64?
 
-            private enum CodingKeys: String, CodingKey { case emptyRows; case unknownNs }
+            private enum CodingKeys: String, CodingKey {
+                case emptyRows
+                case unknownNs
+            }
 
             func encode(to encoder: Encoder) throws {
                 var container = encoder.container(keyedBy: CodingKeys.self)
                 try container.encode(emptyRows, forKey: .emptyRows)
-                if let unknownNs { try container.encode(unknownNs, forKey: .unknownNs) }
-                else { try container.encodeNil(forKey: .unknownNs) }
+                if let unknownNs {
+                    try container.encode(unknownNs, forKey: .unknownNs)
+                } else {
+                    try container.encodeNil(forKey: .unknownNs)
+                }
             }
         }
 
-        let metadata = fixtureMetadata(quality: TraceDataQuality(issues: [
-            TraceDataQualityIssue(
-                category: .probeTruncated,
-                scope: "thread.start_ts",
-                message: "probe incomplete"
-            ),
-            TraceDataQualityIssue(
-                category: .clampedValue,
-                scope: "process.start_ts",
-                count: 2,
-                message: "display clamped"
-            ),
-            TraceDataQualityIssue(
-                category: .droppedValue,
-                scope: "stat.source",
-                count: 3,
-                message: "value dropped"
-            ),
-            TraceDataQualityIssue(
-                category: .referentialIntegrity,
-                scope: "thread.ipid",
-                count: 1,
-                message: "reference unavailable"
-            ),
-        ]))
+        let metadata = fixtureMetadata(
+            quality: TraceDataQuality(issues: [
+                TraceDataQualityIssue(
+                    category: .probeTruncated,
+                    scope: "thread.start_ts",
+                    message: "probe incomplete"
+                ),
+                TraceDataQualityIssue(
+                    category: .clampedValue,
+                    scope: "process.start_ts",
+                    count: 2,
+                    message: "display clamped"
+                ),
+                TraceDataQualityIssue(
+                    category: .droppedValue,
+                    scope: "stat.source",
+                    count: 3,
+                    message: "value dropped"
+                ),
+                TraceDataQualityIssue(
+                    category: .referentialIntegrity,
+                    scope: "thread.ipid",
+                    count: 1,
+                    message: "reference unavailable"
+                ),
+            ]))
         let envelope = CLIMachineSuccessEnvelope(
             tool: fixtureMachineTool,
             trace: try CLIMachineTrace(metadata: metadata),
@@ -565,7 +575,9 @@ final class MachineContractTests: XCTestCase {
             pretty: false,
             maximumBytes: 64 * 1_024
         )
-        let expected = #"{"dataQuality":{"status":"warnings","warnings":[{"category":"clampedValue","count":2,"message":null,"scope":"process.start_ts"},{"category":"droppedValue","count":3,"message":null,"scope":"stat.source"},{"category":"probeTruncated","count":null,"message":null,"scope":"thread.start_ts"},{"category":"referentialIntegrity","count":1,"message":null,"scope":"thread.ipid"}]},"limits":{"maxEvents":10000,"maxOutputBytes":8388608,"maxRows":10000,"timeoutMs":30000},"provenance":{"indexSchemaVersion":1,"parserAdapterVersion":"1","parserBuildRecipeVersion":"1","schemaAdapterVersion":"2","upstreamDatabaseByteCount":4096,"upstreamDatabaseSha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"request":{"command":"summary","parameters":{"endNs":null,"startNs":9223372036854775807}},"result":{"emptyRows":[],"unknownNs":null},"schemaVersion":"1.0","tool":{"buildRevision":"abc123","name":"arktrace","version":"0.1.0"},"trace":{"byteCount":1234,"durationNs":9223372036854775807,"parser":{"binarySha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","name":"trace_streamer","upstreamRevision":"revision","version":"4.3.7"},"schemaFingerprint":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"truncation":{"sections":["processes","threads"],"truncated":true}}"# + "\n"
+        let expected =
+            #"{"dataQuality":{"status":"warnings","warnings":[{"category":"clampedValue","count":2,"message":null,"scope":"process.start_ts"},{"category":"droppedValue","count":3,"message":null,"scope":"stat.source"},{"category":"probeTruncated","count":null,"message":null,"scope":"thread.start_ts"},{"category":"referentialIntegrity","count":1,"message":null,"scope":"thread.ipid"}]},"limits":{"maxEvents":10000,"maxOutputBytes":8388608,"maxRows":10000,"timeoutMs":30000},"provenance":{"indexSchemaVersion":1,"parserAdapterVersion":"1","parserBuildRecipeVersion":"1","schemaAdapterVersion":"2","upstreamDatabaseByteCount":4096,"upstreamDatabaseSha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"request":{"command":"summary","parameters":{"endNs":null,"startNs":9223372036854775807}},"result":{"emptyRows":[],"unknownNs":null},"schemaVersion":"1.0","tool":{"buildRevision":"abc123","name":"arktrace","version":"0.1.0"},"trace":{"byteCount":1234,"durationNs":9223372036854775807,"parser":{"binarySha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","name":"trace_streamer","upstreamRevision":"revision","version":"4.3.7"},"schemaFingerprint":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"truncation":{"sections":["processes","threads"],"truncated":true}}"#
+            + "\n"
         XCTAssertEqual(
             String(decoding: encoded, as: UTF8.self),
             expected.replacingOccurrences(
@@ -638,7 +650,8 @@ final class MachineContractTests: XCTestCase {
         let text = String(decoding: data, as: UTF8.self)
         XCTAssertEqual(
             text,
-            (#"{"error":{"code":"TRACE_SCHEMA_UNSUPPORTED","details":{"missingCapability":"cpuScheduling","reason":"unsupported"},"message":"The parsed trace schema is not supported.","retryable":false,"stage":"validating"},"request":{"command":"inspect","parameters":{}},"schemaVersion":"1.0","tool":{"buildRevision":"abc123","name":"arktrace","version":"0.1.0"}}"# + "\n")
+            (#"{"error":{"code":"TRACE_SCHEMA_UNSUPPORTED","details":{"missingCapability":"cpuScheduling","reason":"unsupported"},"message":"The parsed trace schema is not supported.","retryable":false,"stage":"validating"},"request":{"command":"inspect","parameters":{}},"schemaVersion":"1.0","tool":{"buildRevision":"abc123","name":"arktrace","version":"0.1.0"}}"#
+                + "\n")
                 .replacingOccurrences(of: "abc123", with: fixtureMachineTool.buildRevision)
         )
         XCTAssertFalse(text.contains(sourcePath))
@@ -667,12 +680,13 @@ final class MachineContractTests: XCTestCase {
         ]
         XCTAssertEqual(contract.count, ArkTraceError.Code.allCases.count)
         for (code, stage, retryable) in contract {
-            let machine = CLIMachineError(ArkTraceError(
-                code: code,
-                stage: stage,
-                message: "caller text is not the machine contract",
-                retryable: retryable
-            ))
+            let machine = CLIMachineError(
+                ArkTraceError(
+                    code: code,
+                    stage: stage,
+                    message: "caller text is not the machine contract",
+                    retryable: retryable
+                ))
             XCTAssertEqual(machine.code, code)
             XCTAssertEqual(machine.stage, stage)
             XCTAssertEqual(machine.retryable, retryable)
@@ -708,8 +722,9 @@ final class MachineContractTests: XCTestCase {
             let request = try invocation.machineRequest()
             let scenarios = ["success", "empty", "truncated"]
             for scenario in scenarios {
-                let scenarioArguments = scenario == "truncated"
-                    && ["processes", "threads"].contains(request.command)
+                let scenarioArguments =
+                    scenario == "truncated"
+                        && ["processes", "threads"].contains(request.command)
                     ? ["--json", request.command, "trace", "--limit", "1"]
                     : scenario == "truncated" && request.command == "doctor"
                         ? ["--json", "--max-rows", "1", "doctor"]
@@ -744,11 +759,12 @@ final class MachineContractTests: XCTestCase {
 
             let errorWriter = ContractWriter()
             let status = await machineApplication(
-                executor: ErrorExecutor(error: ArkTraceError(
-                    code: .queryFailed,
-                    stage: .querying,
-                    message: "query failed"
-                ))
+                executor: ErrorExecutor(
+                    error: ArkTraceError(
+                        code: .queryFailed,
+                        stage: .querying,
+                        message: "query failed"
+                    ))
             ).run(arguments: arguments, writer: errorWriter)
             XCTAssertEqual(status, 6, "\(request.command) typed error")
             let errorGolden = try XCTUnwrap(
@@ -766,10 +782,11 @@ final class MachineContractTests: XCTestCase {
     }
 
     func testMachineApplicationWritesOneJSONDocumentAndNoStderr() async throws {
-        let executor = FixedExecutor(machinePayload: try commandPayload(
-            command: "inspect",
-            scenario: "success"
-        ))
+        let executor = FixedExecutor(
+            machinePayload: try commandPayload(
+                command: "inspect",
+                scenario: "success"
+            ))
         let writer = ContractWriter()
         let status = await machineApplication(executor: executor).run(
             arguments: ["--json", "inspect", "trace"],
@@ -827,14 +844,17 @@ final class MachineContractTests: XCTestCase {
 
     func testMachineErrorIsSingleStdoutDocumentWithTypedExitAndNoPath() async throws {
         let writer = ContractWriter()
-        let status = await machineApplication(executor: ErrorExecutor(error: ArkTraceError(
-                code: .traceFileNotFound,
-                stage: .preparing,
-                message: "missing /Users/private.trace"
-            ))).run(
-                arguments: ["--json", "inspect", "/Users/private.trace"],
-                writer: writer
-            )
+        let status = await machineApplication(
+            executor: ErrorExecutor(
+                error: ArkTraceError(
+                    code: .traceFileNotFound,
+                    stage: .preparing,
+                    message: "missing /Users/private.trace"
+                ))
+        ).run(
+            arguments: ["--json", "inspect", "/Users/private.trace"],
+            writer: writer
+        )
         XCTAssertEqual(status, 3)
         XCTAssertEqual(writer.stdoutWrites, 1)
         XCTAssertEqual(writer.stderrWrites, 0)
@@ -886,14 +906,17 @@ final class MachineContractTests: XCTestCase {
         let oversizedPayload = try CLIMachineCommandPayload.processes(
             metadata: fixtureMetadata(),
             preparation: fixturePreparation(),
-            page: BoundedPage(items: [TraceProcess(
-                key: ProcessKey(ipid: 1),
-                pid: 1,
-                name: String(repeating: "x", count: 2_000),
-                startNs: nil,
-                endNs: nil,
-                threadCount: nil
-            )], truncated: false)
+            page: BoundedPage(
+                items: [
+                    TraceProcess(
+                        key: ProcessKey(ipid: 1),
+                        pid: 1,
+                        name: String(repeating: "x", count: 2_000),
+                        startNs: nil,
+                        endNs: nil,
+                        threadCount: nil
+                    )
+                ], truncated: false)
         )
         let writer = ContractWriter()
         let status = await machineApplication(
@@ -914,9 +937,12 @@ final class MachineContractTests: XCTestCase {
         )
 
         let oversizedErrorWriter = ContractWriter()
-        let oversizedErrorStatus = await machineApplication(executor: ErrorExecutor(error:
-            ArkTraceError(code: .queryFailed, stage: .querying, message: "failed")
-        )).run(
+        let oversizedErrorStatus = await machineApplication(
+            executor: ErrorExecutor(
+                error:
+                    ArkTraceError(code: .queryFailed, stage: .querying, message: "failed")
+            )
+        ).run(
             arguments: [
                 "--json", "--max-output-bytes", "1024", "processes", "trace",
                 "--name", String(repeating: "n", count: 1_000),
@@ -973,17 +999,18 @@ final class MachineContractTests: XCTestCase {
 
     func testMachineQualityKeepsProbeTruncationDistinctFromRealAnomalies() throws {
         let encoded = try CLIMachineEncoder().encode(
-            CLIMachineDataQuality(TraceDataQuality(issues: [
-                TraceDataQualityIssue(category: .probeTruncated, scope: "thread.start_ts"),
-                TraceDataQualityIssue(category: .invalidValue, scope: "stat.count"),
-                TraceDataQualityIssue(category: .clampedValue, scope: "process.start_ts"),
-                TraceDataQualityIssue(category: .droppedValue, scope: "stat.source"),
-                TraceDataQualityIssue(category: .referentialIntegrity, scope: "thread.ipid"),
-                TraceDataQualityIssue(
-                    category: .unavailableValue,
-                    scope: "timeline.density.occupancy"
-                ),
-            ])),
+            CLIMachineDataQuality(
+                TraceDataQuality(issues: [
+                    TraceDataQualityIssue(category: .probeTruncated, scope: "thread.start_ts"),
+                    TraceDataQualityIssue(category: .invalidValue, scope: "stat.count"),
+                    TraceDataQualityIssue(category: .clampedValue, scope: "process.start_ts"),
+                    TraceDataQualityIssue(category: .droppedValue, scope: "stat.source"),
+                    TraceDataQualityIssue(category: .referentialIntegrity, scope: "thread.ipid"),
+                    TraceDataQualityIssue(
+                        category: .unavailableValue,
+                        scope: "timeline.density.occupancy"
+                    ),
+                ])),
             pretty: false,
             maximumBytes: 8_192
         )
@@ -1006,14 +1033,18 @@ final class MachineContractTests: XCTestCase {
             "timeline.counter",
             "timeline.counter.duration",
         ] {
-            XCTAssertNoThrow(try CLIMachineDataQuality(TraceDataQuality(issues: [
-                TraceDataQualityIssue(category: .droppedValue, scope: consumedScope, count: 1)
-            ])), consumedScope)
+            XCTAssertNoThrow(
+                try CLIMachineDataQuality(
+                    TraceDataQuality(issues: [
+                        TraceDataQualityIssue(category: .droppedValue, scope: consumedScope, count: 1)
+                    ])), consumedScope)
         }
         for eventScope in TraceDataQualityScope.machineAllowed {
-            XCTAssertNoThrow(try CLIMachineDataQuality(TraceDataQuality(issues: [
-                TraceDataQualityIssue(category: .invalidValue, scope: eventScope, count: 1)
-            ])), eventScope)
+            XCTAssertNoThrow(
+                try CLIMachineDataQuality(
+                    TraceDataQuality(issues: [
+                        TraceDataQualityIssue(category: .invalidValue, scope: eventScope, count: 1)
+                    ])), eventScope)
         }
         XCTAssertThrowsError(
             try CLIMachineDataQuality(TraceDataQuality(warnings: ["legacy warning"]))
@@ -1036,20 +1067,24 @@ private func commandPayload(
         return try .doctor(
             selfTest: false,
             checks: BoundedPage(
-                items: hasItem ? [try CLIMachineDoctorCheck(
-                    code: truncated ? "tool" : "sqlite",
-                    name: truncated ? "ArkTrace tool" : "SQLite",
-                    status: .ok
-                )] : [],
+                items: hasItem
+                    ? [
+                        try CLIMachineDoctorCheck(
+                            code: truncated ? "tool" : "sqlite",
+                            name: truncated ? "ArkTrace tool" : "SQLite",
+                            status: .ok
+                        )
+                    ] : [],
                 truncated: truncated
             )
         )
     case "inspect":
         let metadata = fixtureMetadata(
             capabilities: scenario == "empty" ? emptyCapabilities : fixtureCapabilities,
-            quality: truncated ? TraceDataQuality(issues: [
-                TraceDataQualityIssue(category: .probeTruncated, scope: "thread.start_ts"),
-            ]) : TraceDataQuality()
+            quality: truncated
+                ? TraceDataQuality(issues: [
+                    TraceDataQualityIssue(category: .probeTruncated, scope: "thread.start_ts")
+                ]) : TraceDataQuality()
         )
         return try .inspect(
             metadata: metadata,
@@ -1071,9 +1106,10 @@ private func commandPayload(
                 threadStateCount: hasItem ? 1 : 0,
                 namedSliceCount: hasItem ? 1 : 0,
                 counterSeriesCount: hasItem ? 1 : 0,
-                eventCountBySource: hasItem ? [
-                    TraceEventSourceCount(source: "sched_slice", count: 1),
-                ] : [],
+                eventCountBySource: hasItem
+                    ? [
+                        TraceEventSourceCount(source: "sched_slice", count: 1)
+                    ] : [],
                 capabilities: metadata.capabilities,
                 schemaFingerprint: metadata.schemaFingerprint,
                 dataQuality: metadata.dataQuality,
@@ -1085,14 +1121,17 @@ private func commandPayload(
             metadata: fixtureMetadata(),
             preparation: fixturePreparation(),
             page: BoundedPage(
-                items: hasItem ? [TraceProcess(
-                    key: ProcessKey(ipid: 1),
-                    pid: 1,
-                    name: "worker",
-                    startNs: nil,
-                    endNs: nil,
-                    threadCount: nil
-                )] : [],
+                items: hasItem
+                    ? [
+                        TraceProcess(
+                            key: ProcessKey(ipid: 1),
+                            pid: 1,
+                            name: "worker",
+                            startNs: nil,
+                            endNs: nil,
+                            threadCount: nil
+                        )
+                    ] : [],
                 truncated: truncated
             )
         )
@@ -1101,17 +1140,20 @@ private func commandPayload(
             metadata: fixtureMetadata(),
             preparation: fixturePreparation(),
             page: BoundedPage(
-                items: hasItem ? [TraceThread(
-                    key: ThreadKey(itid: 1),
-                    processKey: ProcessKey(ipid: 1),
-                    tid: 1,
-                    pid: 1,
-                    name: "worker",
-                    processName: "process",
-                    startNs: nil,
-                    endNs: nil,
-                    isMainThread: true
-                )] : [],
+                items: hasItem
+                    ? [
+                        TraceThread(
+                            key: ThreadKey(itid: 1),
+                            processKey: ProcessKey(ipid: 1),
+                            tid: 1,
+                            pid: 1,
+                            name: "worker",
+                            processName: "process",
+                            startNs: nil,
+                            endNs: nil,
+                            isMainThread: true
+                        )
+                    ] : [],
                 truncated: truncated
             )
         )

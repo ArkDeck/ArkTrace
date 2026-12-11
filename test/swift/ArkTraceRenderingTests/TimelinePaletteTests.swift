@@ -1,6 +1,7 @@
 import ArkTraceCore
-@testable import ArkTraceRendering
 import XCTest
+
+@testable import ArkTraceRendering
 
 /// Parity gate for the upstream palette port.
 ///
@@ -264,7 +265,7 @@ final class TimelinePaletteTests: XCTestCase {
             ("BLOCKED", .blocked, "D"),
             ("UNINTERRUPTIBLE", .blocked, "D"),
         ]
-        for case let (raw, normalized, upstream) in equivalents {
+        for case (let raw, let normalized, let upstream) in equivalents {
             XCTAssertEqual(
                 TimelinePalette.stateColor(raw: raw, normalized: normalized),
                 TimelinePalette.stateColor(raw: upstream),

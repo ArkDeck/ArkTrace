@@ -290,7 +290,8 @@ enum TraceSchemaAdapter {
         )
         // A counter source that could not be decided within the budget is a
         // reported degradation, not a silent one.
-        let dataQuality = counterSourceIssues.isEmpty
+        let dataQuality =
+            counterSourceIssues.isEmpty
             ? evidence
             : TraceDataQuality(issues: evidence.issues + counterSourceIssues)
 
@@ -325,7 +326,7 @@ enum TraceSchemaAdapter {
         return try db.query(
             "SELECT 1 FROM \(table) LIMIT 1",
             stage: .validating,
-                observesTaskCancellation: true
+            observesTaskCancellation: true
         ) { _ in true }.isEmpty == false
     }
 
@@ -393,20 +394,21 @@ enum TraceSchemaAdapter {
             // small one (tens of rows) instead of the sample table (tens of
             // thousands), and `LIMIT 1` stops at the first related sample.
             // Reversing this exceeds the VM budget on real traces.
-            let related = try db.query(
-                """
-                SELECT 1
-                FROM \(sampleTable.rawValue) AS sampled_measure
-                CROSS JOIN \(filterTable) AS sampled_filter
-                    ON sampled_filter.id = sampled_measure.filter_id
-                WHERE typeof(sampled_measure.filter_id) = 'integer'
-                    AND typeof(sampled_filter.id) = 'integer'
-                LIMIT 1
-                """,
-                vmStepBudget: relationshipVMInstructionBudget,
-                stage: .validating,
-                observesTaskCancellation: true
-            ) { _ in true }.isEmpty == false
+            let related =
+                try db.query(
+                    """
+                    SELECT 1
+                    FROM \(sampleTable.rawValue) AS sampled_measure
+                    CROSS JOIN \(filterTable) AS sampled_filter
+                        ON sampled_filter.id = sampled_measure.filter_id
+                    WHERE typeof(sampled_measure.filter_id) = 'integer'
+                        AND typeof(sampled_filter.id) = 'integer'
+                    LIMIT 1
+                    """,
+                    vmStepBudget: relationshipVMInstructionBudget,
+                    stage: .validating,
+                    observesTaskCancellation: true
+                ) { _ in true }.isEmpty == false
             return related ? .proven : .absent
         } catch is TraceDatabase.VMInstructionBudgetExceeded {
             return .unproven
@@ -546,7 +548,7 @@ enum TraceSchemaAdapter {
         let rows = try db.query(
             "SELECT start_ts, end_ts FROM trace_range LIMIT 2",
             stage: .validating,
-                observesTaskCancellation: true
+            observesTaskCancellation: true
         ) { row in
             (row.int64(0), row.int64(1))
         }
@@ -566,11 +568,12 @@ enum TraceSchemaAdapter {
                 message: "trace_range duration exceeds supported Int64 nanoseconds"
             )
         }
-        let effectiveStart = try credibleTraceStart(
-            db,
-            declaredStart: start,
-            declaredEnd: end
-        ) ?? start
+        let effectiveStart =
+            try credibleTraceStart(
+                db,
+                declaredStart: start,
+                declaredEnd: end
+            ) ?? start
         let (effectiveDuration, effectiveOverflow) = end.subtractingReportingOverflow(
             effectiveStart
         )
@@ -738,7 +741,7 @@ enum TraceSchemaAdapter {
                     """,
                     vmStepBudget: relationshipVMInstructionBudget,
                     stage: .validating,
-                observesTaskCancellation: true
+                    observesTaskCancellation: true
                 ) { _ in true }
             } catch is TraceDatabase.VMInstructionBudgetExceeded {
                 throw ArkTraceError(
@@ -813,9 +816,11 @@ enum TraceSchemaAdapter {
             )
         }
         for candidate in candidates {
-            guard columnsByTable[candidate.table]?.contains(where: {
-                $0.name == candidate.column
-            }) == true else {
+            guard
+                columnsByTable[candidate.table]?.contains(where: {
+                    $0.name == candidate.column
+                }) == true
+            else {
                 continue
             }
             let result = try timeQualityProbe(db, column: candidate, range: range)
@@ -836,7 +841,8 @@ enum TraceSchemaAdapter {
                     .clampedValue,
                     scope: qualifiedName,
                     count: result.beforeStart,
-                    message: "\(qualifiedName): \(result.beforeStart) sampled value(s) precede trace start and are clamped"
+                    message:
+                        "\(qualifiedName): \(result.beforeStart) sampled value(s) precede trace start and are clamped"
                 )
             }
             if candidate.column != "dur", result.afterEnd > 0 {
@@ -957,9 +963,11 @@ enum TraceSchemaAdapter {
             ),
         ]
         for candidate in storageCandidates {
-            guard columnsByTable[candidate.table]?.contains(where: {
-                $0.name == candidate.column
-            }) == true else { continue }
+            guard
+                columnsByTable[candidate.table]?.contains(where: {
+                    $0.name == candidate.column
+                }) == true
+            else { continue }
             let result = try storageQualityProbe(db, column: candidate)
             let qualifiedName = "\(candidate.table).\(candidate.column)"
             if result.incompatible > 0 {
@@ -992,7 +1000,8 @@ enum TraceSchemaAdapter {
                     .droppedValue,
                     scope: "stat.stat_type",
                     count: result.nonReceived,
-                    message: "stat.stat_type: \(result.nonReceived) sampled non-received row(s) excluded from event counts"
+                    message:
+                        "stat.stat_type: \(result.nonReceived) sampled non-received row(s) excluded from event counts"
                 )
             }
             if result.negativeCount > 0 {
@@ -1008,7 +1017,8 @@ enum TraceSchemaAdapter {
                     .invalidValue,
                     scope: "stat.source",
                     count: result.invalidSourceLength,
-                    message: "stat.source: \(result.invalidSourceLength) sampled empty or oversized value(s) excluded from event counts"
+                    message:
+                        "stat.source: \(result.invalidSourceLength) sampled empty or oversized value(s) excluded from event counts"
                 )
             }
             if result.invalidEventNameLength > 0 {
@@ -1016,7 +1026,8 @@ enum TraceSchemaAdapter {
                     .invalidValue,
                     scope: "stat.event_name",
                     count: result.invalidEventNameLength,
-                    message: "stat.event_name: \(result.invalidEventNameLength) sampled oversized value(s) excluded from event counts"
+                    message:
+                        "stat.event_name: \(result.invalidEventNameLength) sampled oversized value(s) excluded from event counts"
                 )
             }
             if result.truncated {
@@ -1024,7 +1035,8 @@ enum TraceSchemaAdapter {
                     .probeTruncated,
                     scope: "stat",
                     count: nil,
-                    message: "stat quality probe truncated after \(semanticProbeLimit) rows; remaining values were not inspected"
+                    message:
+                        "stat quality probe truncated after \(semanticProbeLimit) rows; remaining values were not inspected"
                 )
             }
         }
@@ -1047,7 +1059,7 @@ enum TraceSchemaAdapter {
             """,
             bindings: [.text(column.expectedType)],
             stage: .validating,
-                observesTaskCancellation: true
+            observesTaskCancellation: true
         ) { row in (row.int64(0) ?? 0, row.int64(1) ?? 0) }
         let counts = rows[0]
         return (min(counts.1, Int64(semanticProbeLimit)), counts.0 > semanticProbeLimit)
@@ -1081,7 +1093,7 @@ enum TraceSchemaAdapter {
             ) AS sampled
             """,
             stage: .validating,
-                observesTaskCancellation: true
+            observesTaskCancellation: true
         ) { row in
             (
                 row.int64(0) ?? 0, row.int64(1) ?? 0, row.int64(2) ?? 0,
@@ -1127,7 +1139,7 @@ enum TraceSchemaAdapter {
             """,
             bindings: [.int64(lowerBound), .int64(upperBound)],
             stage: .validating,
-                observesTaskCancellation: true
+            observesTaskCancellation: true
         ) { row in
             (
                 row.int64(0) ?? 0,
@@ -1154,7 +1166,8 @@ enum TraceSchemaAdapter {
     private static func fingerprint(
         of columnsByTable: [String: [TraceDatabase.ColumnInfo]]
     ) -> String {
-        let records = columnsByTable
+        let records =
+            columnsByTable
             .flatMap { table, columns in
                 columns.map { column in
                     var record = Data()

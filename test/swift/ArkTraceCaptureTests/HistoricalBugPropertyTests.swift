@@ -48,7 +48,8 @@ final class HistoricalBugPropertyTests: XCTestCase {
                 duration = rng.nextInt(in: minDur...maxDur)
                 bufferMB = allowedBuffers[rng.nextInt(in: 0...(allowedBuffers.count - 1))]
             } else if rng.next() % 2 == 0 {
-                duration = rng.next() % 2 == 0
+                duration =
+                    rng.next() % 2 == 0
                     ? rng.nextInt(in: 0...(minDur - 1))
                     : rng.nextInt(in: (maxDur + 1)...(maxDur + 1_000))
                 bufferMB = allowedBuffers[0]

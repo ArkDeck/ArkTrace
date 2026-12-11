@@ -208,29 +208,32 @@ final class TraceSidebarOutlineViewController: NSViewController,
 
     private func installObservers() {
         // 1. Structure observer: recent documents, search results, track catalog, filter text, favorites.
-        observations.append(MainActorObservation { [weak self] in
-            self?.syncOutlineFromController()
-        })
+        observations.append(
+            MainActorObservation { [weak self] in
+                self?.syncOutlineFromController()
+            })
 
         // 2. Search cursor highlight observer (keeps keyboard stepping light).
-        observations.append(MainActorObservation { [weak self] in
-            guard let self else { return }
-            let selectedIndex = self.controller.searchSelectionIndex
-            self.syncSearchSelectionHighlight(selectedIndex)
-        })
+        observations.append(
+            MainActorObservation { [weak self] in
+                guard let self else { return }
+                let selectedIndex = self.controller.searchSelectionIndex
+                self.syncSearchSelectionHighlight(selectedIndex)
+            })
 
         // 3. Dedicated ⌘F focus observer.
-        observations.append(MainActorObservation { [weak self] in
-            guard let self else { return }
-            let requestID = self.controller.processFilterFocusRequestID
-            guard requestID != 0, requestID != self.lastFilterFocusRequestID else { return }
-            self.lastFilterFocusRequestID = requestID
-            self.onRequestExpandSidebar?()
-            DispatchQueue.main.async { [weak self] in
-                guard let self, let window = unsafe self.filterSearchField.window else { return }
-                window.makeFirstResponder(self.filterSearchField)
-            }
-        })
+        observations.append(
+            MainActorObservation { [weak self] in
+                guard let self else { return }
+                let requestID = self.controller.processFilterFocusRequestID
+                guard requestID != 0, requestID != self.lastFilterFocusRequestID else { return }
+                self.lastFilterFocusRequestID = requestID
+                self.onRequestExpandSidebar?()
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let window = unsafe self.filterSearchField.window else { return }
+                    window.makeFirstResponder(self.filterSearchField)
+                }
+            })
     }
 
     // MARK: - Model Synchronization
@@ -421,7 +424,8 @@ final class TraceSidebarOutlineViewController: NSViewController,
                 id: "tracks.truncated",
                 kind: .statusNotice(
                     text: String(
-                        localized: "Some lanes are not listed: this trace has more threads or counter series than the list holds"
+                        localized:
+                            "Some lanes are not listed: this trace has more threads or counter series than the list holds"
                     ),
                     symbol: "ellipsis.circle"
                 )
@@ -821,7 +825,8 @@ final class TraceSidebarOutlineViewController: NSViewController,
             label.bottomAnchor.constraint(equalTo: cell.bottomAnchor, constant: -5),
         ])
 
-        cell.toolTip = document.isMissing
+        cell.toolTip =
+            document.isMissing
             ? "\(String(localized: "Missing")) — \(document.url.path)"
             : document.url.path
         cell.setAccessibilityLabel(
@@ -898,7 +903,8 @@ final class TraceSidebarOutlineViewController: NSViewController,
 
     private func makeTrackGroupCell(group: TraceTrackGroup) -> NSView {
         let id = NSUserInterfaceItemIdentifier("TrackGroupCell")
-        let cell = (outlineView.makeView(withIdentifier: id, owner: self) as? SidebarTrackGroupCellView)
+        let cell =
+            (outlineView.makeView(withIdentifier: id, owner: self) as? SidebarTrackGroupCellView)
             ?? SidebarTrackGroupCellView(identifier: id)
         cell.configure(
             group: group,
@@ -911,7 +917,8 @@ final class TraceSidebarOutlineViewController: NSViewController,
 
     private func makeTrackCell(track: TrackDescriptor, isPinnedArea: Bool) -> NSView {
         let id = NSUserInterfaceItemIdentifier("TrackItemCell")
-        let cell = (outlineView.makeView(withIdentifier: id, owner: self) as? SidebarTrackItemCellView)
+        let cell =
+            (outlineView.makeView(withIdentifier: id, owner: self) as? SidebarTrackItemCellView)
             ?? SidebarTrackItemCellView(identifier: id)
         cell.configure(
             track: track,
@@ -1072,11 +1079,11 @@ private final class TraceSidebarOutlineView: NSOutlineView {
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
-        case 126: // Up arrow
+        case 126:  // Up arrow
             if onStepSearchResult?(-1) == true { return }
-        case 125: // Down arrow
+        case 125:  // Down arrow
             if onStepSearchResult?(1) == true { return }
-        case 36, 76: // Return / Enter
+        case 36, 76:  // Return / Enter
             if onActivateSearchResult?() == true { return }
         default:
             break
@@ -1303,9 +1310,11 @@ final class SidebarTrackItemCellView: NSTableCellView {
                 accessibilityDescription: nil
             )
             depthButton.contentTintColor = .secondaryLabelColor
-            depthButton.toolTip = expanded
+            depthButton.toolTip =
+                expanded
                 ? String(localized: "Flatten call depth", comment: "Collapses a track's nested call stack to one row.")
-                : String(localized: "Show call depth", comment: "Expands a track's nested call stack into per-depth rows.")
+                : String(
+                    localized: "Show call depth", comment: "Expands a track's nested call stack into per-depth rows.")
             depthButton.setAccessibilityLabel(
                 expanded
                     ? "Flatten call depth for \(track.title)"

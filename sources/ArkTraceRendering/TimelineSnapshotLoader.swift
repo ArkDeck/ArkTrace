@@ -92,7 +92,7 @@ package actor TimelineSnapshotLoader {
                     bucketCount: $0.bucketCount
                 )
             }
-            var ordered = Array<TraceDensityResult?>(
+            var ordered = [TraceDensityResult?](
                 repeating: nil, count: queries.count
             )
             var misses: [(index: Int, key: DensityCacheKey, query: TraceDensityQuery)] = []
@@ -233,7 +233,8 @@ package actor TimelineSnapshotLoader {
                     to: &issues
                 )
             } else {
-                rowCount = depthRowsByTrack[track.id]
+                rowCount =
+                    depthRowsByTrack[track.id]
                     ?? Self.defaultDepthRows(for: track.source)
             }
             let height = TimelineGeometry.trackHeight(depthRowCount: rowCount)
@@ -262,8 +263,10 @@ package actor TimelineSnapshotLoader {
     ) -> [Int] {
         let rulerHeight = Double(TimelineGeometry.rulerHeight)
         let bodyStart = max(0, viewport.verticalOffsetPoints - rulerHeight)
-        let bodyEnd = max(bodyStart, viewport.verticalOffsetPoints
-            + viewport.heightPoints - rulerHeight)
+        let bodyEnd = max(
+            bodyStart,
+            viewport.verticalOffsetPoints
+                + viewport.heightPoints - rulerHeight)
         let overscan = viewport.heightPoints * verticalOverscanScreens
         let queryStart = max(0, bodyStart - overscan)
         let queryEnd = bodyEnd + overscan
@@ -330,7 +333,8 @@ package actor TimelineSnapshotLoader {
         densityRecency.removeAll { $0 == key }
         densityRecency.append(key)
         while densityRecency.count > Self.maximumCachedDensities
-                || cachedDensityBucketCount > Self.maximumCachedDensityBuckets {
+            || cachedDensityBucketCount > Self.maximumCachedDensityBuckets
+        {
             let evicted = densityRecency.removeFirst()
             if let removed = densitiesByKey.removeValue(forKey: evicted) {
                 cachedDensityBucketCount -= removed.buckets.count
@@ -369,9 +373,11 @@ package actor TimelineSnapshotLoader {
     ) async throws -> TraceEventInspector? {
         var discarded: [TraceDataQualityIssue] = []
         let (end, overflow) = hit.timeNs.addingReportingOverflow(1)
-        if !overflow, let instant = try? TraceTimeRange.query(
-            startNs: hit.timeNs, endNs: end
-        ) {
+        if !overflow,
+            let instant = try? TraceTimeRange.query(
+                startNs: hit.timeNs, endNs: end
+            )
+        {
             let covering = try await detailPrimitives(
                 for: track, range: instant, limit: Self.instantResolutionLimit,
                 deadline: deadline, focusedEventKey: nil, repository: repository,
@@ -439,7 +445,8 @@ package actor TimelineSnapshotLoader {
     /// How far `timeNs` is from `range`, and zero inside it.
     private static func distance(from timeNs: Int64, to range: TraceTimeRange) -> Int64 {
         if range.startNs <= timeNs, timeNs <= range.endNs { return 0 }
-        let (delta, overflow) = timeNs < range.startNs
+        let (delta, overflow) =
+            timeNs < range.startNs
             ? range.startNs.subtractingReportingOverflow(timeNs)
             : timeNs.subtractingReportingOverflow(range.endNs)
         return overflow ? .max : delta
@@ -478,22 +485,24 @@ package actor TimelineSnapshotLoader {
                 qualityIssues: &qualityIssues
             )
         }
-        let density = if let prefetchedDensity {
-            prefetchedDensity
-        } else {
-            try await repository.density(
-                TraceDensityQuery(
-                    range: request.viewport.range,
-                    source: track.source.densitySource,
-                    bucketCount: bucketLimit,
-                    deadline: request.deadline
+        let density =
+            if let prefetchedDensity {
+                prefetchedDensity
+            } else {
+                try await repository.density(
+                    TraceDensityQuery(
+                        range: request.viewport.range,
+                        source: track.source.densitySource,
+                        bucketCount: bucketLimit,
+                        deadline: request.deadline
+                    )
                 )
-            )
-        }
+            }
         qualityIssues.append(contentsOf: density.dataQuality.issues)
         guard density.capabilityAvailable else { return [] }
         let estimatedCount = density.buckets.reduce(Int64(0)) { $0 + $1.eventCount }
-        let useDensity = request.preference == .density
+        let useDensity =
+            request.preference == .density
             || (request.preference == .automatic && estimatedCount > Int64(budget))
         if useDensity {
             return density.buckets.prefix(bucketLimit).map {

@@ -14,10 +14,14 @@ struct TraceViewStateAccess: Sendable {
     private let backup: (@Sendable () async throws -> TraceViewStateBackupPresentation)?
     var canBackup: Bool { backup != nil }
 
-    init(load: @escaping @Sendable () async throws -> TraceViewStateStore.Restored,
-         save: @escaping @Sendable (TraceViewStateStore.Restored) async throws -> Void,
-         backup: (@Sendable () async throws -> TraceViewStateBackupPresentation)? = nil) {
-        read = load; write = save; self.backup = backup
+    init(
+        load: @escaping @Sendable () async throws -> TraceViewStateStore.Restored,
+        save: @escaping @Sendable (TraceViewStateStore.Restored) async throws -> Void,
+        backup: (@Sendable () async throws -> TraceViewStateBackupPresentation)? = nil
+    ) {
+        read = load
+        write = save
+        self.backup = backup
     }
 
     init(store: TraceViewStateStore, backupDirectory: URL? = nil) {
@@ -49,8 +53,10 @@ struct TraceViewStateAccess: Sendable {
         var notice: (any Error)?
         try Task.checkCancellation()
         var state: TraceViewStateStore.Restored?
-        do { state = try await load() }
-        catch { try Self.rethrowCancellation(error); notice = error }
+        do { state = try await load() } catch {
+            try Self.rethrowCancellation(error)
+            notice = error
+        }
         try Task.checkCancellation()
         return Restoration(state: state, error: notice)
     }
@@ -89,9 +95,12 @@ final class TraceViewStateWriteQueue {
     private var worker: Task<Void, Never>?
     private var failure: (any Error)?
 
-    init(save: @escaping @Sendable (TraceViewStateStore.Restored) async throws -> Void,
-         failed: @escaping @MainActor @Sendable (any Error) -> Void = { _ in }) {
-        self.save = save; self.failed = failed
+    init(
+        save: @escaping @Sendable (TraceViewStateStore.Restored) async throws -> Void,
+        failed: @escaping @MainActor @Sendable (any Error) -> Void = { _ in }
+    ) {
+        self.save = save
+        self.failed = failed
     }
 
     func submit(_ state: TraceViewStateStore.Restored) {
@@ -100,8 +109,13 @@ final class TraceViewStateWriteQueue {
         worker = Task { [self] in
             while let state = pending {
                 pending = nil
-                do { try await save(state); failure = nil }
-                catch { failure = error; failed(error) }
+                do {
+                    try await save(state)
+                    failure = nil
+                } catch {
+                    failure = error
+                    failed(error)
+                }
             }
             worker = nil
         }

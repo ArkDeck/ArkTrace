@@ -7,12 +7,11 @@ import XCTest
 
 @testable import ArkTraceParser
 @testable import ArkTraceRendering
+@testable import ArkTraceRuntime
+@testable import ArkTraceStore
 
 @_silgen_name("flock")
 private func arkTraceTestFlock(_ descriptor: Int32, _ operation: Int32) -> Int32
-
-@testable import ArkTraceRuntime
-@testable import ArkTraceStore
 
 /// End-to-end vertical slice (SPEC §21.3): real trace → real pinned
 /// TraceStreamer process → SQLite → schema validation → typed queries.
@@ -595,9 +594,7 @@ final class ParserIntegrationTests: XCTestCase {
         repoRoot.appending(path: "test/fixtures/databases/trace_streamer_4.3.7.schema-evidence.json")
     }
 
-    private static let lockedFixtureProvenance: [
-        String: (upstreamPath: String, upstreamBlob: String)
-    ] = [
+    private static let lockedFixtureProvenance: [String: (upstreamPath: String, upstreamBlob: String)] = [
         "trace_small_10.systrace": (
             "smartperf_host/trace_streamer/test/resource/trace_small_10.systrace",
             "0c9acff0ca12c3501d4a4235a6dc4efbd95475d4"
@@ -767,16 +764,17 @@ final class ParserIntegrationTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
         try Data("initial".utf8).write(to: file)
-        XCTAssertThrowsError(try sha256AndSize(
-            at: file,
-            maximumByteCount: 1_024,
-            afterOpen: {
-                let handle = try FileHandle(forWritingTo: file)
-                try handle.seekToEnd()
-                try handle.write(contentsOf: Data(repeating: 0x41, count: 64))
-                try handle.close()
-            }
-        ))
+        XCTAssertThrowsError(
+            try sha256AndSize(
+                at: file,
+                maximumByteCount: 1_024,
+                afterOpen: {
+                    let handle = try FileHandle(forWritingTo: file)
+                    try handle.seekToEnd()
+                    try handle.write(contentsOf: Data(repeating: 0x41, count: 64))
+                    try handle.close()
+                }
+            ))
     }
 
     func testProcessLaunchWaitStopsWhenOpenCompletesBeforeLaunchHook() async throws {
@@ -854,11 +852,11 @@ final class ParserIntegrationTests: XCTestCase {
 
     private static func machineArchitecture() -> String {
         #if arch(arm64)
-        return "arm64"
+            return "arm64"
         #elseif arch(x86_64)
-        return "x86_64"
+            return "x86_64"
         #else
-        return "unknown"
+            return "unknown"
         #endif
     }
 
@@ -935,9 +933,10 @@ final class ParserIntegrationTests: XCTestCase {
         XCTAssertEqual(ranges.first?.0, fixture.traceRange.startTs)
         XCTAssertEqual(ranges.first?.1, fixture.traceRange.endTs)
 
-        let indexNames = Set(try db.query(
-            "SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'arktrace_v*'"
-        ) { $0.text(0) }.compactMap { $0 })
+        let indexNames = Set(
+            try db.query(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'arktrace_v*'"
+            ) { $0.text(0) }.compactMap { $0 })
         XCTAssertTrue(
             TraceDatabaseStagingPreparer.requiredIndexNames.isSubset(of: indexNames),
             "missing versioned indexes: \(TraceDatabaseStagingPreparer.requiredIndexNames.subtracting(indexNames))"
@@ -999,10 +998,11 @@ final class ParserIntegrationTests: XCTestCase {
             )
             XCTAssertTrue(slices.capabilityAvailable)
             XCTAssertFalse(slices.items.isEmpty)
-            XCTAssertTrue(zip(slices.items, slices.items.dropFirst()).allSatisfy {
-                $0.startNs < $1.startNs
-                    || ($0.startNs == $1.startNs && $0.key.rowID < $1.key.rowID)
-            })
+            XCTAssertTrue(
+                zip(slices.items, slices.items.dropFirst()).allSatisfy {
+                    $0.startNs < $1.startNs
+                        || ($0.startNs == $1.startNs && $0.key.rowID < $1.key.rowID)
+                })
             XCTAssertTrue(slices.items.allSatisfy { $0.key.table == .schedSlice })
 
             let states = try await session.repository.threadStates(
@@ -1028,7 +1028,8 @@ final class ParserIntegrationTests: XCTestCase {
             XCTAssertTrue(slices.items.allSatisfy { $0.key.table == .callstack })
         }
         if metadata.capabilities.cpuScheduling || metadata.capabilities.namedSlices {
-            let densitySource: TraceDensitySource = metadata.capabilities.cpuScheduling
+            let densitySource: TraceDensitySource =
+                metadata.capabilities.cpuScheduling
                 ? .cpu(0) : .namedSlice(ThreadKey(itid: 1))
             let density = try await session.repository.density(
                 TraceDensityQuery(
@@ -1235,9 +1236,11 @@ final class ParserIntegrationTests: XCTestCase {
             TraceStreamerProcessParser.supportedBuildRecipeVersion
         )
         XCTAssertEqual(evidence.schemaFingerprint.count, 64)
-        XCTAssertEqual(Set(evidence.fixtures.map(\.name)), [
-            "trace_small_10.systrace", "zlib.htrace",
-        ])
+        XCTAssertEqual(
+            Set(evidence.fixtures.map(\.name)),
+            [
+                "trace_small_10.systrace", "zlib.htrace",
+            ])
         XCTAssertTrue(evidence.fixtures.contains { $0.capabilities.cpuScheduling })
         XCTAssertTrue(evidence.fixtures.contains { $0.capabilities.threadStates })
         XCTAssertTrue(evidence.fixtures.contains { $0.capabilities.namedSlices })
@@ -1445,9 +1448,10 @@ final class ParserIntegrationTests: XCTestCase {
         XCTAssertNotNil(full.eventCountBySource)
         XCTAssertEqual(full.eventCountBySource?.reduce(0) { $0 + $1.count }, 6_138)
         XCTAssertTrue(full.dataQuality.warnings.contains { $0.contains("non-received") })
-        XCTAssertTrue(full.dataQuality.issues.contains {
-            $0.category == .unavailableValue && $0.scope == "thread.start_ts"
-        }, "an unknown lifecycle start must stay visible as typed evidence")
+        XCTAssertTrue(
+            full.dataQuality.issues.contains {
+                $0.category == .unavailableValue && $0.scope == "thread.start_ts"
+            }, "an unknown lifecycle start must stay visible as typed evidence")
 
         let midpoint = metadata.durationNs / 2
         let scoped = try await engine.summarize(
@@ -1462,9 +1466,10 @@ final class ParserIntegrationTests: XCTestCase {
         // Every thread in this export has an unknown lifecycle start, so none
         // of them can be excluded by a window; the typed evidence says so.
         XCTAssertEqual(scoped.threadCount, full.threadCount)
-        XCTAssertTrue(scoped.dataQuality.issues.contains {
-            $0.category == .unavailableValue && $0.scope == "thread.start_ts"
-        })
+        XCTAssertTrue(
+            scoped.dataQuality.issues.contains {
+                $0.category == .unavailableValue && $0.scope == "thread.start_ts"
+            })
         XCTAssertNil(scoped.eventCountBySource)
 
         // Range-scoped event counts must be computed by SQLite over the whole
@@ -1576,15 +1581,17 @@ final class ParserIntegrationTests: XCTestCase {
             progress: { recorder.append($0.stage) }
         )
 
-        XCTAssertEqual(recorder.snapshot(), [
-            .preparing,
-            .hashing,
-            .parsing,
-            .validating,
-            .indexing,
-            .openingDatabase,
-            .ready,
-        ])
+        XCTAssertEqual(
+            recorder.snapshot(),
+            [
+                .preparing,
+                .hashing,
+                .parsing,
+                .validating,
+                .indexing,
+                .openingDatabase,
+                .ready,
+            ])
     }
 
     func testPhase1GateWritesBoundedMachineEvidenceWhenRequested() async throws {
@@ -1614,7 +1621,8 @@ final class ParserIntegrationTests: XCTestCase {
         let tables = try db.tableNames()
         let databaseBytes = try Data(contentsOf: parsed.databaseURL)
         let sidecarBytes = try Data(contentsOf: parsed.metadataSidecarURL)
-        let pathsAbsent = databaseBytes.range(of: Data(fixture.path.utf8)) == nil
+        let pathsAbsent =
+            databaseBytes.range(of: Data(fixture.path.utf8)) == nil
             && databaseBytes.range(of: Data(staging.path.utf8)) == nil
             && sidecarBytes.range(of: Data(fixture.path.utf8)) == nil
             && sidecarBytes.range(of: Data(staging.path.utf8)) == nil
@@ -1798,16 +1806,20 @@ final class ParserIntegrationTests: XCTestCase {
             throw XCTSkip("ARKTRACE_PHASE3_CONTEXT_DIAGNOSTIC gate was not requested")
         }
         let source = URL(filePath: try XCTUnwrap(environment["ARKTRACE_PHASE3_TRACE"]))
-        let parserURL = URL(filePath: try XCTUnwrap(
-            environment["ARKTRACE_TRACE_STREAMER"]
-        ))
-        let root = URL(filePath: try XCTUnwrap(
-            environment["ARKTRACE_PHASE3_DIAGNOSTIC_ROOT"]
-        ))
-        let output = URL(filePath: try XCTUnwrap(
-            environment["ARKTRACE_PHASE3_CONTEXT_DIAGNOSTIC_OUTPUT"]
-        ))
-        let iterations = Int(environment["ARKTRACE_PHASE3_CONTEXT_ITERATIONS"] ?? "5")
+        let parserURL = URL(
+            filePath: try XCTUnwrap(
+                environment["ARKTRACE_TRACE_STREAMER"]
+            ))
+        let root = URL(
+            filePath: try XCTUnwrap(
+                environment["ARKTRACE_PHASE3_DIAGNOSTIC_ROOT"]
+            ))
+        let output = URL(
+            filePath: try XCTUnwrap(
+                environment["ARKTRACE_PHASE3_CONTEXT_DIAGNOSTIC_OUTPUT"]
+            ))
+        let iterations =
+            Int(environment["ARKTRACE_PHASE3_CONTEXT_ITERATIONS"] ?? "5")
             .flatMap { (1...20).contains($0) ? $0 : nil } ?? 5
         let session = try await TraceSession.open(
             source: source,
@@ -1877,16 +1889,19 @@ final class ParserIntegrationTests: XCTestCase {
         }
         let fixtureClass = environment["ARKTRACE_PHASE3_FIXTURE_CLASS"] ?? "medium"
         XCTAssertTrue(["medium", "large"].contains(fixtureClass))
-        let outputURL = URL(filePath: try XCTUnwrap(
-            environment["ARKTRACE_PHASE3_EVIDENCE_OUTPUT"]
-        ))
-        let fixture = URL(filePath: try XCTUnwrap(
-            environment["ARKTRACE_PHASE3_TRACE"]
-                ?? environment["ARKTRACE_PHASE3_MEDIUM_TRACE"]
-        ))
-        let parserURL = URL(filePath: try XCTUnwrap(
-            environment["ARKTRACE_TRACE_STREAMER"]
-        ))
+        let outputURL = URL(
+            filePath: try XCTUnwrap(
+                environment["ARKTRACE_PHASE3_EVIDENCE_OUTPUT"]
+            ))
+        let fixture = URL(
+            filePath: try XCTUnwrap(
+                environment["ARKTRACE_PHASE3_TRACE"]
+                    ?? environment["ARKTRACE_PHASE3_MEDIUM_TRACE"]
+            ))
+        let parserURL = URL(
+            filePath: try XCTUnwrap(
+                environment["ARKTRACE_TRACE_STREAMER"]
+            ))
         let fixtureBytes = try XCTUnwrap(
             fixture.resourceValues(forKeys: [.fileSizeKey]).fileSize
         )
@@ -1901,7 +1916,9 @@ final class ParserIntegrationTests: XCTestCase {
         let retainedDiagnosticRoot = environment["ARKTRACE_PHASE3_DIAGNOSTIC_ROOT"].map {
             URL(filePath: $0, directoryHint: .isDirectory)
         }
-        let root = retainedDiagnosticRoot ?? FileManager.default.temporaryDirectory
+        let root =
+            retainedDiagnosticRoot
+            ?? FileManager.default.temporaryDirectory
             .appending(path: "arktrace-phase3-benchmark-\(UUID().uuidString)")
         let staging = root.appending(path: "staging", directoryHint: .isDirectory)
         let cache = root.appending(path: "cache", directoryHint: .isDirectory)
@@ -1959,32 +1976,33 @@ final class ParserIntegrationTests: XCTestCase {
         let densityProbes = [
             try await phase3BenchmarkOperation("probe.cpuDensity") {
                 try await cold.repository.density(
-                try TraceDensityQuery(
-                    range: fullRange, source: .cpu(firstCPU.cpu), bucketCount: 64,
-                    deadline: probeDeadline()
-                )
+                    try TraceDensityQuery(
+                        range: fullRange, source: .cpu(firstCPU.cpu), bucketCount: 64,
+                        deadline: probeDeadline()
+                    )
                 )
             },
             try await phase3BenchmarkOperation("probe.threadStateDensity") {
                 try await cold.repository.density(
-                try TraceDensityQuery(
-                    range: fullRange, source: .threadState(firstState.threadKey),
-                    bucketCount: 64, deadline: probeDeadline()
-                )
+                    try TraceDensityQuery(
+                        range: fullRange, source: .threadState(firstState.threadKey),
+                        bucketCount: 64, deadline: probeDeadline()
+                    )
                 )
             },
             try await phase3BenchmarkOperation("probe.namedSliceDensity") {
                 try await cold.repository.density(
-                try TraceDensityQuery(
-                    range: fullRange, source: .namedSlice(firstSlice.threadKey),
-                    bucketCount: 64, deadline: probeDeadline()
-                )
+                    try TraceDensityQuery(
+                        range: fullRange, source: .namedSlice(firstSlice.threadKey),
+                        bucketCount: 64, deadline: probeDeadline()
+                    )
                 )
             },
         ]
-        XCTAssertTrue(densityProbes.allSatisfy {
-            $0.capabilityAvailable && $0.buckets.reduce(0) { $0 + $1.eventCount } > 0
-        })
+        XCTAssertTrue(
+            densityProbes.allSatisfy {
+                $0.capabilityAvailable && $0.buckets.reduce(0) { $0 + $1.eventCount } > 0
+            })
         try await cold.close()
 
         let iterations = 20
@@ -2008,18 +2026,19 @@ final class ParserIntegrationTests: XCTestCase {
         for cpu in Int64(0)..<64 where cpuTracks.count < 6 && !cpuTracks.contains(cpu) {
             cpuTracks.append(cpu)
         }
-        let tracks = cpuTracks.map {
-            TrackDescriptor(title: "CPU \($0)", source: .cpu($0))
-        } + [
-            TrackDescriptor(
-                title: "Thread state \(firstState.threadKey.itid)",
-                source: .threadState(firstState.threadKey)
-            ),
-            TrackDescriptor(
-                title: "Named slices",
-                source: .namedSlice(firstSlice.threadKey)
-            ),
-        ]
+        let tracks =
+            cpuTracks.map {
+                TrackDescriptor(title: "CPU \($0)", source: .cpu($0))
+            } + [
+                TrackDescriptor(
+                    title: "Thread state \(firstState.threadKey.itid)",
+                    source: .threadState(firstState.threadKey)
+                ),
+                TrackDescriptor(
+                    title: "Named slices",
+                    source: .namedSlice(firstSlice.threadKey)
+                ),
+            ]
         XCTAssertEqual(tracks.count, 8)
         let contextTimestampNs: Int64 = 10_200_000_000
         let contextWindowBeforeNs: Int64 = 50_000_000
@@ -2130,7 +2149,8 @@ final class ParserIntegrationTests: XCTestCase {
                     maximumBytes: 8 * 1_024 * 1_024
                 ).count
             }()
-            let contextEvents = context.cpuSlices.count
+            let contextEvents =
+                context.cpuSlices.count
                 + context.threadStates.count
                 + context.slices.count
                 + context.counters.reduce(0) { $0 + $1.samples.count }
@@ -2147,7 +2167,8 @@ final class ParserIntegrationTests: XCTestCase {
             analysisParameters = analysis.parameters
             analysisMs.append(Self.milliseconds(analysisStart.duration(to: .now)))
             XCTAssertFalse(analysis.cpuUtilization.isEmpty)
-            let analysisRows = analysis.cpuUtilization.count
+            let analysisRows =
+                analysis.cpuUtilization.count
                 + analysis.topProcesses.count
                 + analysis.topThreads.count
                 + analysis.longSlices.count
@@ -2246,9 +2267,10 @@ final class ParserIntegrationTests: XCTestCase {
             let densityCounts = [densityCPU, densityState, densitySlice].map {
                 $0.buckets.reduce(Int64(0)) { $0 + $1.eventCount }
             }
-            XCTAssertTrue([
-                detailCPU.items.count, detailState.items.count, detailSlice.items.count,
-            ].allSatisfy { $0 > 0 })
+            XCTAssertTrue(
+                [
+                    detailCPU.items.count, detailState.items.count, detailSlice.items.count,
+                ].allSatisfy { $0 > 0 })
             XCTAssertTrue(densityCounts.allSatisfy { $0 > 0 })
             measuredRows = [
                 "cpuDetail": Int64(detailCPU.items.count),
@@ -2281,14 +2303,16 @@ final class ParserIntegrationTests: XCTestCase {
                 }.count,
                 2_000 * 2 * tracks.count
             )
-            XCTAssertTrue(loaded.tracks.contains {
-                $0.descriptor.source == .threadState(firstState.threadKey)
-                    && !$0.primitives.isEmpty
-            })
-            XCTAssertTrue(loaded.tracks.contains {
-                $0.descriptor.source == .namedSlice(firstSlice.threadKey)
-                    && !$0.primitives.isEmpty
-            })
+            XCTAssertTrue(
+                loaded.tracks.contains {
+                    $0.descriptor.source == .threadState(firstState.threadKey)
+                        && !$0.primitives.isEmpty
+                })
+            XCTAssertTrue(
+                loaded.tracks.contains {
+                    $0.descriptor.source == .namedSlice(firstSlice.threadKey)
+                        && !$0.primitives.isEmpty
+                })
             lastSnapshot = loaded
             if iteration == iterations - 1 {
                 let interactionRange = try Self.clampedWindow(
@@ -2347,9 +2371,10 @@ final class ParserIntegrationTests: XCTestCase {
         XCTAssertEqual(
             diagnostics.persistentIndexNames, diagnostics.applicableIndexNames
         )
-        XCTAssertTrue(diagnostics.relationshipProbeSteps.values.allSatisfy {
-            $0 < diagnostics.relationshipVMInstructionBudget
-        })
+        XCTAssertTrue(
+            diagnostics.relationshipProbeSteps.values.allSatisfy {
+                $0 < diagnostics.relationshipVMInstructionBudget
+            })
 
         let cacheP95 = Self.percentile(cacheOpenMs, fraction: 0.95)
         let directoryP95 = Self.percentile(directoryMs, fraction: 0.95)
@@ -2358,19 +2383,20 @@ final class ParserIntegrationTests: XCTestCase {
             let p50Ms: Double
             let p95Ms: Double
         }
-        let viewportLatency = try Dictionary(uniqueKeysWithValues:
-            viewportMeasurementNames.map { name in
-                let samples = try XCTUnwrap(viewportMeasurements[name])
-                XCTAssertEqual(samples.count, iterations)
-                return (
-                    name,
-                    LatencyEvidence(
-                        sampleCount: samples.count,
-                        p50Ms: Self.percentile(samples, fraction: 0.50),
-                        p95Ms: Self.percentile(samples, fraction: 0.95)
+        let viewportLatency = try Dictionary(
+            uniqueKeysWithValues:
+                viewportMeasurementNames.map { name in
+                    let samples = try XCTUnwrap(viewportMeasurements[name])
+                    XCTAssertEqual(samples.count, iterations)
+                    return (
+                        name,
+                        LatencyEvidence(
+                            sampleCount: samples.count,
+                            p50Ms: Self.percentile(samples, fraction: 0.50),
+                            p95Ms: Self.percentile(samples, fraction: 0.95)
+                        )
                     )
-                )
-            }
+                }
         )
         let viewportP95 = try XCTUnwrap(viewportLatency.values.map(\.p95Ms).max())
         let viewportP50 = try XCTUnwrap(viewportLatency.values.map(\.p50Ms).max())
@@ -2404,9 +2430,10 @@ final class ParserIntegrationTests: XCTestCase {
             XCTAssertLessThanOrEqual(directoryP95, 150)
             XCTAssertLessThanOrEqual(
                 viewportP95, fixtureClass == "large" ? 500 : 250,
-                "viewportP95ByFamily=" + viewportMeasurementNames.map {
-                    "\($0)=\(viewportLatency[$0]?.p95Ms ?? -1)"
-                }.joined(separator: ",")
+                "viewportP95ByFamily="
+                    + viewportMeasurementNames.map {
+                        "\($0)=\(viewportLatency[$0]?.p95Ms ?? -1)"
+                    }.joined(separator: ",")
             )
             XCTAssertLessThanOrEqual(
                 contextP95,
@@ -2655,15 +2682,18 @@ final class ParserIntegrationTests: XCTestCase {
         guard environment["ARKTRACE_PHASE3_LARGE_CANCELLATION"] == "1" else {
             throw XCTSkip("ARKTRACE_PHASE3_LARGE_CANCELLATION gate was not requested")
         }
-        let fixture = URL(filePath: try XCTUnwrap(
-            environment["ARKTRACE_PHASE3_TRACE"]
-        ))
-        let parserURL = URL(filePath: try XCTUnwrap(
-            environment["ARKTRACE_TRACE_STREAMER"]
-        ))
-        let evidenceURL = URL(filePath: try XCTUnwrap(
-            environment["ARKTRACE_PHASE3_LARGE_CANCELLATION_EVIDENCE"]
-        ))
+        let fixture = URL(
+            filePath: try XCTUnwrap(
+                environment["ARKTRACE_PHASE3_TRACE"]
+            ))
+        let parserURL = URL(
+            filePath: try XCTUnwrap(
+                environment["ARKTRACE_TRACE_STREAMER"]
+            ))
+        let evidenceURL = URL(
+            filePath: try XCTUnwrap(
+                environment["ARKTRACE_PHASE3_LARGE_CANCELLATION_EVIDENCE"]
+            ))
         let fixtureBytes = try XCTUnwrap(
             fixture.resourceValues(forKeys: [.fileSizeKey]).fileSize
         )
@@ -2736,23 +2766,24 @@ final class ParserIntegrationTests: XCTestCase {
         XCTAssertEqual(errno, ESRCH)
 
         let enumeratedRoot = root.resolvingSymlinksInPath().standardizedFileURL
-        let residuals = FileManager.default.enumerator(
-            at: enumeratedRoot,
-            includingPropertiesForKeys: [
-                .isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey,
-            ],
-            options: []
-        )?.compactMap { element -> LargeCancellationResidual? in
-            guard let url = element as? URL else { return nil }
-            let values = try? url.resourceValues(forKeys: [
-                .isDirectoryKey, .isSymbolicLinkKey,
-            ])
-            return LargeCancellationResidual(
-                path: String(url.path.dropFirst(enumeratedRoot.path.count + 1)),
-                isSafeDirectory: values?.isDirectory == true
-                    && values?.isSymbolicLink != true
-            )
-        } ?? []
+        let residuals =
+            FileManager.default.enumerator(
+                at: enumeratedRoot,
+                includingPropertiesForKeys: [
+                    .isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey,
+                ],
+                options: []
+            )?.compactMap { element -> LargeCancellationResidual? in
+                guard let url = element as? URL else { return nil }
+                let values = try? url.resourceValues(forKeys: [
+                    .isDirectoryKey, .isSymbolicLinkKey,
+                ])
+                return LargeCancellationResidual(
+                    path: String(url.path.dropFirst(enumeratedRoot.path.count + 1)),
+                    isSafeDirectory: values?.isDirectory == true
+                        && values?.isSymbolicLink != true
+                )
+            } ?? []
         let prohibitedResiduals = Self.prohibitedLargeCancellationResiduals(residuals)
         XCTAssertTrue(
             prohibitedResiduals.isEmpty,
@@ -2804,11 +2835,12 @@ final class ParserIntegrationTests: XCTestCase {
             "cancelled-dead",
             "displaced-dead/private-output",
         ]
-        let attacks = attackPaths.map {
-            LargeCancellationResidual(path: $0, isSafeDirectory: false)
-        } + [
-            LargeCancellationResidual(path: "staging/.owners", isSafeDirectory: false)
-        ]
+        let attacks =
+            attackPaths.map {
+                LargeCancellationResidual(path: $0, isSafeDirectory: false)
+            } + [
+                LargeCancellationResidual(path: "staging/.owners", isSafeDirectory: false)
+            ]
         XCTAssertEqual(
             Self.prohibitedLargeCancellationResiduals(attacks),
             attackPaths + ["staging/.owners"]
@@ -2826,7 +2858,8 @@ final class ParserIntegrationTests: XCTestCase {
         residuals.compactMap { residual in
             let components = residual.path.split(separator: "/")
             let prohibited = components.enumerated().contains { index, component in
-                let emptyOwnerDirectory = component == ".owners"
+                let emptyOwnerDirectory =
+                    component == ".owners"
                     && index == components.count - 1 && residual.isSafeDirectory
                 return component.hasPrefix("database.sqlite")
                     || component == "metadata.json"
@@ -2849,15 +2882,20 @@ final class ParserIntegrationTests: XCTestCase {
         let descriptor = TrackDescriptor(title: "CPU 0", source: .cpu(0))
         let snapshot = TimelineSnapshot(
             viewport: viewport,
-            tracks: [TimelineTrackSnapshot(
-                descriptor: descriptor, y: 0, height: 28,
-                primitives: [.detail(TimelineDetailPrimitive(
-                    trackID: descriptor.id,
-                    eventKey: EventKey(table: .schedSlice, rowID: 1),
-                    range: try TraceTimeRange(startNs: 100, endNs: 900),
-                    label: "Selected event", category: "cpu"
-                ))]
-            )],
+            tracks: [
+                TimelineTrackSnapshot(
+                    descriptor: descriptor, y: 0, height: 28,
+                    primitives: [
+                        .detail(
+                            TimelineDetailPrimitive(
+                                trackID: descriptor.id,
+                                eventKey: EventKey(table: .schedSlice, rowID: 1),
+                                range: try TraceTimeRange(startNs: 100, endNs: 900),
+                                label: "Selected event", category: "cpu"
+                            ))
+                    ]
+                )
+            ],
             generation: 1, dataQuality: TraceDataQuality()
         )
         // Exercise the real sampling harness without a parser or timing
@@ -2880,18 +2918,20 @@ final class ParserIntegrationTests: XCTestCase {
     ) throws -> (steady: [Double], selection: [Double], pan: [Double], rebuild: [Double]) {
         let width = max(1, Int(snapshot.viewport.widthPoints))
         let height = max(1, Int(snapshot.viewport.heightPoints))
-        guard let bitmap = NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: width,
-            pixelsHigh: height,
-            bitsPerSample: 8,
-            samplesPerPixel: 4,
-            hasAlpha: true,
-            isPlanar: false,
-            colorSpaceName: .deviceRGB,
-            bytesPerRow: 0,
-            bitsPerPixel: 0
-        ), let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+        guard
+            let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: width,
+                pixelsHigh: height,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            ), let context = NSGraphicsContext(bitmapImageRep: bitmap)
+        else {
             let failed = [Double.infinity]
             return (failed, failed, failed, failed)
         }
@@ -2964,7 +3004,8 @@ final class ParserIntegrationTests: XCTestCase {
         }
         for iteration in 0..<iterations {
             steady.append(draw())
-            interactionView.selectedEventKey = iteration.isMultiple(of: 2)
+            interactionView.selectedEventKey =
+                iteration.isMultiple(of: 2)
                 ? selectableEvent : nil
             let buildsBeforeSelection = interactionPathBuilds
             selection.append(draw(interactionView))
@@ -3026,7 +3067,10 @@ final class ParserIntegrationTests: XCTestCase {
                 source: fixture, parser: parser, stagingDirectory: staging
             )
         }
-        defer { task.cancel(); barrier.resume() }
+        defer {
+            task.cancel()
+            barrier.resume()
+        }
         let event = try await Self.firstProcessLaunchEvent(from: events, timeout: .seconds(15))
         guard case .launched(let pid) = event else {
             if case .success(let session) = await task.result { try await session.close() }
@@ -3178,10 +3222,12 @@ final class ParserIntegrationTests: XCTestCase {
         XCTAssertEqual(parser.count(), 1)
         XCTAssertEqual(parser.identityCount(), 0)
         XCTAssertEqual(parser.cacheIdentityCount(), 1)
-        XCTAssertEqual(missStages.snapshot(), [
-            .preparing, .hashing, .cacheLookup, .parsing, .validating,
-            .indexing, .openingDatabase, .ready,
-        ])
+        XCTAssertEqual(
+            missStages.snapshot(),
+            [
+                .preparing, .hashing, .cacheLookup, .parsing, .validating,
+                .indexing, .openingDatabase, .ready,
+            ])
         XCTAssertGreaterThan(
             missStages.observationCount(for: .hashing), 1,
             "the first open must stream the unique source into SHA-256"
@@ -3269,9 +3315,11 @@ final class ParserIntegrationTests: XCTestCase {
         XCTAssertEqual(parser.count(), 1, "cache hit must not export the trace again")
         XCTAssertEqual(parser.identityCount(), 0, "cache hit must not launch --version")
         XCTAssertEqual(parser.cacheIdentityCount(), 2)
-        XCTAssertEqual(hitStages.snapshot(), [
-            .preparing, .hashing, .cacheLookup, .openingDatabase, .ready,
-        ])
+        XCTAssertEqual(
+            hitStages.snapshot(),
+            [
+                .preparing, .hashing, .cacheLookup, .openingDatabase, .ready,
+            ])
         XCTAssertEqual(
             hitStages.observationCount(for: .hashing), 1,
             "an unchanged source snapshot must reuse its process-local hash"
@@ -4021,7 +4069,8 @@ final class ParserIntegrationTests: XCTestCase {
         let evidencedDirectory = cache.appending(path: relativePath)
             .standardizedFileURL
         let displacedOriginal = publicEntry.deletingLastPathComponent()
-            .appending(path: ".displaced-\(publicEntry.lastPathComponent)", directoryHint: .isDirectory).standardizedFileURL
+            .appending(path: ".displaced-\(publicEntry.lastPathComponent)", directoryHint: .isDirectory)
+            .standardizedFileURL
         XCTAssertEqual(evidencedDirectory, displacedOriginal)
         var evidencedInfo = stat()
         XCTAssertEqual(
@@ -4121,7 +4170,8 @@ final class ParserIntegrationTests: XCTestCase {
                 hooks: TraceCacheTestHooks(
                     beforePromotion: { publicEntry.record($0) },
                     beforePromotionEvidenceCommit: { entry in
-                        let sibling = cache.appending(path: ".post-promote-\(UUID().uuidString)", directoryHint: .isDirectory)
+                        let sibling = cache.appending(
+                            path: ".post-promote-\(UUID().uuidString)", directoryHint: .isDirectory)
                         try FileManager.default.moveItem(at: entry, to: sibling)
                         relocatedEntry.record(sibling)
                     }
@@ -4211,7 +4261,8 @@ final class ParserIntegrationTests: XCTestCase {
                 hooks: TraceCacheTestHooks(
                     beforePromotion: { publicEntry.record($0) },
                     afterPromotionFinalIdentityCheck: { entry in
-                        let sibling = cache.appending(path: ".after-final-check-\(UUID().uuidString)", directoryHint: .isDirectory)
+                        let sibling = cache.appending(
+                            path: ".after-final-check-\(UUID().uuidString)", directoryHint: .isDirectory)
                         try FileManager.default.moveItem(at: entry, to: sibling)
                         try FileManager.default.copyItem(at: sibling, to: entry)
                         relocatedEntry.record(sibling)
@@ -4254,7 +4305,8 @@ final class ParserIntegrationTests: XCTestCase {
                 hooks: TraceCacheTestHooks(
                     beforeReadyHandoff: { entry, _ in
                         original.record(entry)
-                        let sibling = cache.appending(path: ".handoff-original-\(UUID().uuidString)", directoryHint: .isDirectory)
+                        let sibling = cache.appending(
+                            path: ".handoff-original-\(UUID().uuidString)", directoryHint: .isDirectory)
                         do {
                             try FileManager.default.moveItem(at: entry, to: sibling)
                             try FileManager.default.copyItem(at: sibling, to: entry)
@@ -4301,7 +4353,8 @@ final class ParserIntegrationTests: XCTestCase {
                 cacheDirectory: cache,
                 hooks: TraceCacheTestHooks(
                     afterPromotion: { entry in
-                        let original = cache.appending(path: ".aba-original-\(UUID().uuidString)", directoryHint: .isDirectory)
+                        let original = cache.appending(
+                            path: ".aba-original-\(UUID().uuidString)", directoryHint: .isDirectory)
                         do {
                             try FileManager.default.moveItem(at: entry, to: original)
                             try FileManager.default.copyItem(at: original, to: entry)
@@ -4315,7 +4368,8 @@ final class ParserIntegrationTests: XCTestCase {
                             XCTFail("missing ABA original")
                             return
                         }
-                        let replacement = cache.appending(path: ".aba-replacement-\(UUID().uuidString)", directoryHint: .isDirectory)
+                        let replacement = cache.appending(
+                            path: ".aba-replacement-\(UUID().uuidString)", directoryHint: .isDirectory)
                         do {
                             try FileManager.default.moveItem(at: entry, to: replacement)
                             try FileManager.default.moveItem(at: original, to: entry)
@@ -4709,11 +4763,12 @@ final class ParserIntegrationTests: XCTestCase {
         XCTAssertFalse(task.isCancelled)
         // The miss owns the key lock and exclusive lease through this barrier;
         // an external mutation cannot enter before the Ready handoff finishes.
-        let metadataData = try Data(contentsOf: try XCTUnwrap(
-            FileManager.default.enumerator(at: cache, includingPropertiesForKeys: nil)?
-                .compactMap { $0 as? URL }
-                .first { $0.lastPathComponent == "metadata.json" }
-        ))
+        let metadataData = try Data(
+            contentsOf: try XCTUnwrap(
+                FileManager.default.enumerator(at: cache, includingPropertiesForKeys: nil)?
+                    .compactMap { $0 as? URL }
+                    .first { $0.lastPathComponent == "metadata.json" }
+            ))
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let metadata = try decoder.decode(TraceCacheMetadata.self, from: metadataData)
@@ -4816,7 +4871,8 @@ final class ParserIntegrationTests: XCTestCase {
                                 includingPropertiesForKeys: nil
                             ).first { $0.lastPathComponent.hasPrefix("session-") }
                         )
-                        let sibling = staging.appending(path: ".ephemeral-original-\(UUID().uuidString)", directoryHint: .isDirectory)
+                        let sibling = staging.appending(
+                            path: ".ephemeral-original-\(UUID().uuidString)", directoryHint: .isDirectory)
                         try FileManager.default.moveItem(at: entry, to: sibling)
                         try FileManager.default.copyItem(at: sibling, to: entry)
                         publicPath.record(entry)
@@ -5110,7 +5166,8 @@ final class ParserIntegrationTests: XCTestCase {
         let cache = root.appending(path: "traces", directoryHint: .isDirectory)
         let staging = root.appending(path: "staging", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: root) }
-        var stale: TraceOwnedDirectory? = try await TraceContentAddressedCache
+        var stale: TraceOwnedDirectory? =
+            try await TraceContentAddressedCache
             .createOwnedDirectory(root: staging, prefix: "session-")
         let staleURL = try XCTUnwrap(stale).url
         stale = nil
@@ -5177,7 +5234,6 @@ private extension Array {
         return result
     }
 }
-
 
 /// Counts source-copy chunks observed through the parser's preparation hook.
 private final class ChunkCounter: @unchecked Sendable {

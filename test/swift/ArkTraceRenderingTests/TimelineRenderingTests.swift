@@ -1,8 +1,9 @@
 import AppKit
 import ArkTraceCore
-@testable import ArkTraceRendering
 import SwiftUI
 import XCTest
+
+@testable import ArkTraceRendering
 
 final class TimelineRenderingTests: XCTestCase {
     private final class PerformanceMetricRecorder: @unchecked Sendable {
@@ -104,7 +105,8 @@ final class TimelineRenderingTests: XCTestCase {
             let width = max(1, query.range.durationNs / Int64(query.bucketCount))
             let buckets = try (0..<query.bucketCount).map { index in
                 let start = query.range.startNs + Int64(index) * width
-                let end = index == query.bucketCount - 1
+                let end =
+                    index == query.bucketCount - 1
                     ? query.range.endNs : min(query.range.endNs, start + width)
                 return TraceDensityBucket(
                     range: try TraceTimeRange.query(startNs: start, endNs: end),
@@ -216,13 +218,14 @@ final class TimelineRenderingTests: XCTestCase {
         let accentKey = EventKey(table: .schedSlice, rowID: 1)
         let runningKey = EventKey(table: .schedSlice, rowID: 2)
         func detail(_ key: EventKey, category: String) throws -> TimelinePrimitive {
-            .detail(TimelineDetailPrimitive(
-                trackID: descriptor.id,
-                eventKey: key,
-                range: try TraceTimeRange(startNs: 100, endNs: 900),
-                label: nil,
-                category: category
-            ))
+            .detail(
+                TimelineDetailPrimitive(
+                    trackID: descriptor.id,
+                    eventKey: key,
+                    range: try TraceTimeRange(startNs: 100, endNs: 900),
+                    label: nil,
+                    category: category
+                ))
         }
         // Snapshot order alone would put running on top. The renderer batches
         // by its closed style order, where accent is drawn last, so hit testing
@@ -362,12 +365,16 @@ final class TimelineRenderingTests: XCTestCase {
         if case .panPoints(let points, let source) = viewportIntents[0] {
             XCTAssertEqual(points, 10, accuracy: 0.001)
             XCTAssertEqual(source, viewport)
-        } else { XCTFail("Option-Left must produce bounded pan") }
+        } else {
+            XCTFail("Option-Left must produce bounded pan")
+        }
         if case .zoom(let anchor, let scale, let source) = viewportIntents[1] {
             XCTAssertEqual(anchor, 375)
             XCTAssertEqual(scale, 0.5)
             XCTAssertEqual(source, viewport)
-        } else { XCTFail("Plus must prefer the selected-range midpoint") }
+        } else {
+            XCTFail("Plus must prefer the selected-range midpoint")
+        }
         view.performKeyboardCommand(.zoomSelection)
         view.performKeyboardCommand(.resetViewport)
         XCTAssertTrue(zoomedSelection)
@@ -756,11 +763,13 @@ final class TimelineRenderingTests: XCTestCase {
             viewport: viewport, tracks: tracks,
             generation: viewport.generation, dataQuality: TraceDataQuality()
         )
-        guard let bitmap = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: Int(width), pixelsHigh: Int(documentHeight),
-            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ), let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+        guard
+            let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(width), pixelsHigh: Int(documentHeight),
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+            ), let context = NSGraphicsContext(bitmapImageRep: bitmap)
+        else {
             return XCTFail("no drawing context")
         }
         func draw(_ rect: CGRect) -> Int {
@@ -830,11 +839,13 @@ final class TimelineRenderingTests: XCTestCase {
             viewport: viewport, tracks: [track],
             generation: viewport.generation, dataQuality: TraceDataQuality()
         )
-        guard let bitmap = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 200, pixelsHigh: Int(boundary) + 200,
-            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ), let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+        guard
+            let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 200, pixelsHigh: Int(boundary) + 200,
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+            ), let context = NSGraphicsContext(bitmapImageRep: bitmap)
+        else {
             return XCTFail("no drawing context")
         }
         func fillCount(in rect: CGRect) -> Int {
@@ -1278,9 +1289,11 @@ final class TimelineRenderingTests: XCTestCase {
         )
         view.snapshot = TimelineSnapshot(
             viewport: minimumViewport,
-            tracks: [TimelineTrackSnapshot(
-                descriptor: descriptor, y: 0, height: 28, primitives: []
-            )],
+            tracks: [
+                TimelineTrackSnapshot(
+                    descriptor: descriptor, y: 0, height: 28, primitives: []
+                )
+            ],
             generation: minimumViewport.generation,
             dataQuality: TraceDataQuality()
         )
@@ -1557,22 +1570,23 @@ final class TimelineRenderingTests: XCTestCase {
         for row in 1...3 {
             let rowID = Int64(row)
             let startNs = rowID * 10
-            rows.append(try TraceSlice(
-                key: EventKey(table: .callstack, rowID: Int64(row)),
-                range: TraceTimeRange(startNs: startNs, endNs: startNs + 5),
-                threadKey: thread,
-                processKey: ProcessKey(ipid: 4),
-                pid: 40,
-                tid: 90,
-                processName: "app",
-                threadName: "worker",
-                name: "slice \(rowID)",
-                category: "work",
-                depth: 0,
-                parentEventKey: nil,
-                isAsync: false,
-                isOpenEnded: false
-            ))
+            rows.append(
+                try TraceSlice(
+                    key: EventKey(table: .callstack, rowID: Int64(row)),
+                    range: TraceTimeRange(startNs: startNs, endNs: startNs + 5),
+                    threadKey: thread,
+                    processKey: ProcessKey(ipid: 4),
+                    pid: 40,
+                    tid: 90,
+                    processName: "app",
+                    threadName: "worker",
+                    name: "slice \(rowID)",
+                    category: "work",
+                    depth: 0,
+                    parentEventKey: nil,
+                    isAsync: false,
+                    isOpenEnded: false
+                ))
         }
         let focused = rows[2].key
         let request = try ViewportRequest(
@@ -1597,10 +1611,11 @@ final class TimelineRenderingTests: XCTestCase {
         }
         XCTAssertEqual(keys?.first, focused)
         XCTAssertTrue(keys?.contains(focused) == true)
-        XCTAssertEqual(snapshot?.tracks.first?.primitives.first.flatMap {
-            if case .detail(let detail) = $0 { return detail.inspector?.processName }
-            return nil
-        }, "app")
+        XCTAssertEqual(
+            snapshot?.tracks.first?.primitives.first.flatMap {
+                if case .detail(let detail) = $0 { return detail.inspector?.processName }
+                return nil
+            }, "app")
     }
 
     func testAutomaticCounterLODReusesBoundedDensityCandidate() async throws {
@@ -1740,9 +1755,10 @@ final class TimelineRenderingTests: XCTestCase {
         )
 
         let metrics = recorder.snapshot()
-        XCTAssertTrue(metrics.allSatisfy {
-            $0.scope == "timelineSnapshot" && $0.elapsedMilliseconds >= 0
-        })
+        XCTAssertTrue(
+            metrics.allSatisfy {
+                $0.scope == "timelineSnapshot" && $0.elapsedMilliseconds >= 0
+            })
         XCTAssertEqual(
             metrics.filter { $0.operation == "load.densityBatch" }.count,
             1
@@ -1895,12 +1911,14 @@ final class TimelineRenderingTests: XCTestCase {
         )
         XCTAssertEqual(snapshot?.tracks.count, 2)
         XCTAssertEqual(snapshot?.primitiveCount, 2)
-        XCTAssertTrue(snapshot?.tracks.allSatisfy { track in
-            track.primitives.count == 1 && track.primitives.allSatisfy {
-                if case .density = $0 { return true }
-                return false
-            }
-        } == true)
+        XCTAssertTrue(
+            snapshot?.tracks.allSatisfy { track in
+                track.primitives.count == 1
+                    && track.primitives.allSatisfy {
+                        if case .density = $0 { return true }
+                        return false
+                    }
+            } == true)
     }
 
     /// Visible track count is a UI property; the repository event batch caps at
@@ -1939,13 +1957,15 @@ final class TimelineRenderingTests: XCTestCase {
         // chunk boundary.
         XCTAssertTrue(snapshot?.tracks.allSatisfy { !$0.primitives.isEmpty } == true)
         for (index, track) in try XCTUnwrap(snapshot).tracks.enumerated() {
-            XCTAssertEqual(track.descriptor.source, .processCounter(filterID: Int64(index), processKey: ProcessKey(ipid: 1)))
+            XCTAssertEqual(
+                track.descriptor.source, .processCounter(filterID: Int64(index), processKey: ProcessKey(ipid: 1)))
             for primitive in track.primitives {
                 guard case .density(let density) = primitive else {
                     XCTFail("density request returned a detail primitive")
                     continue
                 }
-                XCTAssertEqual(density.bucket.eventCount, Int64(index + 1), "source association drifted at track \(index)")
+                XCTAssertEqual(
+                    density.bucket.eventCount, Int64(index + 1), "source association drifted at track \(index)")
             }
         }
     }

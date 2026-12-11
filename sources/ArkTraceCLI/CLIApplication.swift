@@ -145,10 +145,11 @@ package struct CLIApplication: Sendable {
                         invocation: parsedInvocation,
                         tool: try requiredMachineTool(machineTool),
                         result: .object([
-                            "commands": .array([
-                                "doctor", "inspect", "summary", "processes", "threads",
-                                "query", "context", "analyze", "licenses",
-                            ].map(CLIJSONValue.string)),
+                            "commands": .array(
+                                [
+                                    "doctor", "inspect", "summary", "processes", "threads",
+                                    "query", "context", "analyze", "licenses",
+                                ].map(CLIJSONValue.string)),
                             "usage": .string("arktrace [global-options] <command> [command-options]"),
                         ])
                     )
@@ -209,15 +210,16 @@ package struct CLIApplication: Sendable {
                                 "buildToolCount": .int64(Int64(CLILicenseResources.buildToolCount)),
                                 "componentCount": .int64(Int64(CLILicenseResources.componentCount)),
                                 "inventory": .string("license-inventory.json"),
-                                "licenseFiles": .array(snapshot.files.map { file in
-                                    .object([
-                                        "byteCount": .int64(Int64(file.byteCount)),
-                                        "licenseExpression": .string(file.licenseExpression),
-                                        "owner": .string(file.owner),
-                                        "resource": .string(file.resourcePath),
-                                        "sha256": .string(file.sha256),
-                                    ])
-                                }),
+                                "licenseFiles": .array(
+                                    snapshot.files.map { file in
+                                        .object([
+                                            "byteCount": .int64(Int64(file.byteCount)),
+                                            "licenseExpression": .string(file.licenseExpression),
+                                            "owner": .string(file.owner),
+                                            "resource": .string(file.resourcePath),
+                                            "sha256": .string(file.sha256),
+                                        ])
+                                    }),
                                 "notice": .string("THIRD_PARTY_NOTICES.md"),
                                 "productLicense": .string("LICENSE"),
                                 "productLicenseBytes": .int64(Int64(snapshot.productLicense.count)),
@@ -392,7 +394,8 @@ package struct CLIApplication: Sendable {
             )
         }
         let error = emittedError
-        let configuredMaximum = invocation?.options.limits.maxOutputBytes
+        let configuredMaximum =
+            invocation?.options.limits.maxOutputBytes
             ?? machineHint.maximumOutputBytes
         let remainingBytes = max(0, configuredMaximum - committedOutputBytes)
         guard machineHint.json, !machineStdoutCommitAttempted,
@@ -405,7 +408,8 @@ package struct CLIApplication: Sendable {
             )
             return error
         }
-        let request = (try? invocation?.machineRequest())
+        let request =
+            (try? invocation?.machineRequest())
             ?? CLIMachineRequest.hint(for: arguments)
         let maximumBytes = remainingBytes
         let envelope = CLIMachineErrorEnvelope(

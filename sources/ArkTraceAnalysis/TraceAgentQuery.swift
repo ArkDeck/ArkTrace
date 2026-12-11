@@ -64,94 +64,94 @@ package struct TraceAgentQueryEngine: Sendable {
         limit: Int,
         deadline: ContinuousClock.Instant
     ) async throws -> TraceAgentQueryResult {
-            try Self.check(deadline)
-            try Self.validateFilters(filters, for: view)
-            let metadata = try await repository.metadata()
-            try Self.check(deadline)
-            guard range.endNs <= metadata.durationNs else {
-                throw ArkTraceError(
-                    code: .invalidArgument,
-                    stage: .request,
-                    message: "Agent query range exceeds trace duration"
-                )
-            }
+        try Self.check(deadline)
+        try Self.validateFilters(filters, for: view)
+        let metadata = try await repository.metadata()
+        try Self.check(deadline)
+        guard range.endNs <= metadata.durationNs else {
+            throw ArkTraceError(
+                code: .invalidArgument,
+                stage: .request,
+                message: "Agent query range exceeds trace duration"
+            )
+        }
 
-            switch view {
-            case .cpuSlices:
-                let page = try await repository.cpuSlices(
-                    try CpuSliceQuery(
-                        range: range,
-                        cpu: filters.cpu,
-                        processKey: filters.processKey,
-                        pid: filters.pid,
-                        threadKey: filters.threadKey,
-                        tid: filters.tid,
-                        limit: limit,
-                        deadline: deadline
-                    )
+        switch view {
+        case .cpuSlices:
+            let page = try await repository.cpuSlices(
+                try CpuSliceQuery(
+                    range: range,
+                    cpu: filters.cpu,
+                    processKey: filters.processKey,
+                    pid: filters.pid,
+                    threadKey: filters.threadKey,
+                    tid: filters.tid,
+                    limit: limit,
+                    deadline: deadline
                 )
-                return try Self.cpuResult(
-                    page, range: range, filters: filters, limit: limit,
-                    metadata: metadata, deadline: deadline
-                )
+            )
+            return try Self.cpuResult(
+                page, range: range, filters: filters, limit: limit,
+                metadata: metadata, deadline: deadline
+            )
 
-            case .threadStates:
-                let page = try await repository.threadStates(
-                    try ThreadStateQuery(
-                        range: range,
-                        cpu: filters.cpu,
-                        processKey: filters.processKey,
-                        pid: filters.pid,
-                        threadKey: filters.threadKey,
-                        tid: filters.tid,
-                        rawState: filters.rawState,
-                        state: filters.normalizedState,
-                        limit: limit,
-                        deadline: deadline
-                    )
+        case .threadStates:
+            let page = try await repository.threadStates(
+                try ThreadStateQuery(
+                    range: range,
+                    cpu: filters.cpu,
+                    processKey: filters.processKey,
+                    pid: filters.pid,
+                    threadKey: filters.threadKey,
+                    tid: filters.tid,
+                    rawState: filters.rawState,
+                    state: filters.normalizedState,
+                    limit: limit,
+                    deadline: deadline
                 )
-                return try Self.stateResult(
-                    page, range: range, filters: filters, limit: limit,
-                    metadata: metadata, deadline: deadline
-                )
+            )
+            return try Self.stateResult(
+                page, range: range, filters: filters, limit: limit,
+                metadata: metadata, deadline: deadline
+            )
 
-            case .slices:
-                let page = try await repository.slices(
-                    try TraceSliceQuery(
-                        range: range,
-                        processKey: filters.processKey,
-                        pid: filters.pid,
-                        threadKey: filters.threadKey,
-                        tid: filters.tid,
-                        name: Self.sliceName(filters),
-                        minimumDurationNs: filters.minimumDurationNs,
-                        depth: filters.depth,
-                        limit: limit,
-                        deadline: deadline
-                    )
+        case .slices:
+            let page = try await repository.slices(
+                try TraceSliceQuery(
+                    range: range,
+                    processKey: filters.processKey,
+                    pid: filters.pid,
+                    threadKey: filters.threadKey,
+                    tid: filters.tid,
+                    name: Self.sliceName(filters),
+                    minimumDurationNs: filters.minimumDurationNs,
+                    depth: filters.depth,
+                    limit: limit,
+                    deadline: deadline
                 )
-                return try Self.sliceResult(
-                    page, range: range, filters: filters, limit: limit,
-                    metadata: metadata, deadline: deadline
-                )
+            )
+            return try Self.sliceResult(
+                page, range: range, filters: filters, limit: limit,
+                metadata: metadata, deadline: deadline
+            )
 
-            case .counters:
-                let page = try await repository.counters(
-                    try CounterQuery(
-                        range: range,
-                        filterID: filters.counterFilterID,
-                        cpu: filters.cpu,
-                        processKey: filters.processKey,
-                        pid: filters.pid,
-                        name: Self.counterName(filters),
-                        limit: limit,
-                        deadline: deadline
-                    )
+        case .counters:
+            let page = try await repository.counters(
+                try CounterQuery(
+                    range: range,
+                    filterID: filters.counterFilterID,
+                    cpu: filters.cpu,
+                    processKey: filters.processKey,
+                    pid: filters.pid,
+                    name: Self.counterName(filters),
+                    limit: limit,
+                    deadline: deadline
                 )
-                return try Self.counterResult(
-                    page, range: range, filters: filters, limit: limit,
-                    metadata: metadata, deadline: deadline
-                )
+            )
+            return try Self.counterResult(
+                page, range: range, filters: filters, limit: limit,
+                metadata: metadata, deadline: deadline
+            )
         }
     }
 
@@ -179,40 +179,44 @@ package struct TraceAgentQueryEngine: Sendable {
             switch entry.view {
             case .cpuSlices:
                 mappings.append(.cpu(cpuQueries.count, entry))
-                cpuQueries.append(try CpuSliceQuery(
-                    range: range, cpu: entry.filters.cpu,
-                    processKey: entry.filters.processKey, pid: entry.filters.pid,
-                    threadKey: entry.filters.threadKey, tid: entry.filters.tid,
-                    limit: entry.limit, deadline: deadline
-                ))
+                cpuQueries.append(
+                    try CpuSliceQuery(
+                        range: range, cpu: entry.filters.cpu,
+                        processKey: entry.filters.processKey, pid: entry.filters.pid,
+                        threadKey: entry.filters.threadKey, tid: entry.filters.tid,
+                        limit: entry.limit, deadline: deadline
+                    ))
             case .threadStates:
                 mappings.append(.state(stateQueries.count, entry))
-                stateQueries.append(try ThreadStateQuery(
-                    range: range, cpu: entry.filters.cpu,
-                    processKey: entry.filters.processKey, pid: entry.filters.pid,
-                    threadKey: entry.filters.threadKey, tid: entry.filters.tid,
-                    rawState: entry.filters.rawState,
-                    state: entry.filters.normalizedState,
-                    limit: entry.limit, deadline: deadline
-                ))
+                stateQueries.append(
+                    try ThreadStateQuery(
+                        range: range, cpu: entry.filters.cpu,
+                        processKey: entry.filters.processKey, pid: entry.filters.pid,
+                        threadKey: entry.filters.threadKey, tid: entry.filters.tid,
+                        rawState: entry.filters.rawState,
+                        state: entry.filters.normalizedState,
+                        limit: entry.limit, deadline: deadline
+                    ))
             case .slices:
                 mappings.append(.slice(sliceQueries.count, entry))
-                sliceQueries.append(try TraceSliceQuery(
-                    range: range, processKey: entry.filters.processKey,
-                    pid: entry.filters.pid, threadKey: entry.filters.threadKey,
-                    tid: entry.filters.tid, name: Self.sliceName(entry.filters),
-                    minimumDurationNs: entry.filters.minimumDurationNs,
-                    depth: entry.filters.depth, limit: entry.limit,
-                    deadline: deadline
-                ))
+                sliceQueries.append(
+                    try TraceSliceQuery(
+                        range: range, processKey: entry.filters.processKey,
+                        pid: entry.filters.pid, threadKey: entry.filters.threadKey,
+                        tid: entry.filters.tid, name: Self.sliceName(entry.filters),
+                        minimumDurationNs: entry.filters.minimumDurationNs,
+                        depth: entry.filters.depth, limit: entry.limit,
+                        deadline: deadline
+                    ))
             case .counters:
                 mappings.append(.counter(counterQueries.count, entry))
-                counterQueries.append(try CounterQuery(
-                    range: range, filterID: entry.filters.counterFilterID,
-                    cpu: entry.filters.cpu, processKey: entry.filters.processKey,
-                    pid: entry.filters.pid, name: Self.counterName(entry.filters),
-                    limit: entry.limit, deadline: deadline
-                ))
+                counterQueries.append(
+                    try CounterQuery(
+                        range: range, filterID: entry.filters.counterFilterID,
+                        cpu: entry.filters.cpu, processKey: entry.filters.processKey,
+                        pid: entry.filters.pid, name: Self.counterName(entry.filters),
+                        limit: entry.limit, deadline: deadline
+                    ))
             }
         }
         let pages = try await repository.eventBatch(
@@ -324,18 +328,22 @@ package struct TraceAgentQueryEngine: Sendable {
         let invalid: Bool
         switch view {
         case .cpuSlices:
-            invalid = filters.rawState != nil || filters.normalizedState != nil
+            invalid =
+                filters.rawState != nil || filters.normalizedState != nil
                 || filters.name != nil || filters.minimumDurationNs != nil
                 || filters.depth != nil || filters.counterFilterID != nil
         case .threadStates:
-            invalid = filters.name != nil
+            invalid =
+                filters.name != nil
                 || filters.minimumDurationNs != nil || filters.depth != nil
                 || filters.counterFilterID != nil
         case .slices:
-            invalid = filters.cpu != nil || filters.rawState != nil
+            invalid =
+                filters.cpu != nil || filters.rawState != nil
                 || filters.normalizedState != nil || filters.counterFilterID != nil
         case .counters:
-            invalid = filters.threadKey != nil || filters.tid != nil
+            invalid =
+                filters.threadKey != nil || filters.tid != nil
                 || filters.rawState != nil || filters.normalizedState != nil
                 || filters.minimumDurationNs != nil || filters.depth != nil
                 || (filters.cpu != nil
@@ -393,9 +401,10 @@ package struct TraceAgentQueryEngine: Sendable {
         var events: [TraceAgentCounterEvent] = []
         for (index, series) in values.enumerated() {
             if index.isMultiple(of: 256) { try check(deadline) }
-            events.append(contentsOf: series.samples.map {
-                TraceAgentCounterEvent(series: series, sample: $0)
-            })
+            events.append(
+                contentsOf: series.samples.map {
+                    TraceAgentCounterEvent(series: series, sample: $0)
+                })
         }
         let sorted = events.sorted { lhs, rhs in
             if lhs.sample.timestampNs != rhs.sample.timestampNs {

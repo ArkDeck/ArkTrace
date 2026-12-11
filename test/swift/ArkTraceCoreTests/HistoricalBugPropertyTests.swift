@@ -111,7 +111,8 @@ final class HistoricalBugPropertyTests: XCTestCase {
             generate: { rng in
                 let code = allCodes[rng.nextInt(in: 0...(allCodes.count - 1))]
                 let stage = allStages[rng.nextInt(in: 0...(allStages.count - 1))]
-                let msg = rng.next() % 2 == 0
+                let msg =
+                    rng.next() % 2 == 0
                     ? "Failure at \(forbiddenPaths[rng.nextInt(in: 0...(forbiddenPaths.count - 1))])"
                     : safeValues[rng.nextInt(in: 0...(safeValues.count - 1))]
                 let retryable = (rng.next() & 1) == 1
@@ -120,7 +121,8 @@ final class HistoricalBugPropertyTests: XCTestCase {
                 let keys = ["reason", "path", "filePath", "sourcePath", "maximumBytes", "table"]
                 for _ in 0..<count {
                     let k = keys[rng.nextInt(in: 0...(keys.count - 1))]
-                    let v = rng.next() % 2 == 0
+                    let v =
+                        rng.next() % 2 == 0
                         ? forbiddenPaths[rng.nextInt(in: 0...(forbiddenPaths.count - 1))]
                         : safeValues[rng.nextInt(in: 0...(safeValues.count - 1))]
                     details[k] = v
@@ -139,16 +141,16 @@ final class HistoricalBugPropertyTests: XCTestCase {
             let twice = once.normalizedForPublicContract()
             guard once.publicContractViolation == nil else { return false }
             guard once.code == twice.code,
-                  once.stage == twice.stage,
-                  once.message == twice.message,
-                  once.retryable == twice.retryable,
-                  once.details == twice.details
+                once.stage == twice.stage,
+                once.message == twice.message,
+                once.retryable == twice.retryable,
+                once.details == twice.details
             else { return false }
             // Invalid tuples must fail closed without echoing any original details.
             if let violation = raw.publicContractViolation {
                 guard once.code == .internalError,
-                      once.stage == .encoding,
-                      once.details == ["reason": violation.rawValue]
+                    once.stage == .encoding,
+                    once.details == ["reason": violation.rawValue]
                 else { return false }
             }
             return true
@@ -186,7 +188,8 @@ final class HistoricalBugPropertyTests: XCTestCase {
                 guard ab == 0 else { return false }
             }
             if b.startNs < b.endNs {
-                let expected = a.isInstant
+                let expected =
+                    a.isInstant
                     ? (b.startNs <= a.startNs && a.startNs < b.endNs)
                     : (a.startNs < b.endNs && a.endNs > b.startNs)
                 guard a.intersects(query: b) == expected else { return false }

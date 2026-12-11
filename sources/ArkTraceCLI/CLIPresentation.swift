@@ -100,16 +100,17 @@ package struct CLIHumanRenderer: Sendable {
             ("cpuCounters", metadata.capabilities.cpuCounters),
             ("processCounters", metadata.capabilities.processCounters),
         ].filter(\.1).map(\.0).joined(separator: ",")
-        return Data(([
-            "Trace SHA-256: \(metadata.traceSHA256)",
-            "Bytes: \(metadata.sourceByteCount)",
-            "Duration ns: \(metadata.durationNs)",
-            "Parser: \(metadata.parser.name) \(metadata.parser.reportedVersion)",
-            "Schema: \(metadata.schemaFingerprint)",
-            "Capabilities: \(capabilities.isEmpty ? "none" : capabilities)",
-            "Data quality: \(metadata.dataQuality.status.rawValue)",
-            "Cache hit: \(snapshot.cacheHit ? "yes" : "no")",
-        ].joined(separator: "\n") + "\n").utf8)
+        return Data(
+            ([
+                "Trace SHA-256: \(metadata.traceSHA256)",
+                "Bytes: \(metadata.sourceByteCount)",
+                "Duration ns: \(metadata.durationNs)",
+                "Parser: \(metadata.parser.name) \(metadata.parser.reportedVersion)",
+                "Schema: \(metadata.schemaFingerprint)",
+                "Capabilities: \(capabilities.isEmpty ? "none" : capabilities)",
+                "Data quality: \(metadata.dataQuality.status.rawValue)",
+                "Cache hit: \(snapshot.cacheHit ? "yes" : "no")",
+            ].joined(separator: "\n") + "\n").utf8)
     }
 
     static func summary(_ summary: TraceSummary) -> Data {
@@ -352,7 +353,8 @@ package struct CLIMachineEncoder: Sendable {
         maximumBytes: Int
     ) throws -> Data {
         let encoder = JSONEncoder()
-        encoder.outputFormatting = pretty
+        encoder.outputFormatting =
+            pretty
             ? [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
             : [.sortedKeys, .withoutEscapingSlashes]
         var data = try encoder.encode(value)

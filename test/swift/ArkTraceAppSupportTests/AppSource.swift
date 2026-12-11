@@ -25,16 +25,18 @@ struct AppSource {
         let appDirectory = repositoryRoot.appending(path: "apple/Apps/ArkTraceApp")
         let urls = try swiftFiles(in: appDirectory)
         guard !urls.isEmpty else { throw ReadError.noSwiftSources(appDirectory) }
-        return try AppSource(files: urls.map { url in
-            try String(contentsOf: url, encoding: .utf8)
-        })
+        return try AppSource(
+            files: urls.map { url in
+                try String(contentsOf: url, encoding: .utf8)
+            })
     }
 
     /// A declaration ends at the next column-zero declaration in its file.
     /// Include internal and explicitly scoped declarations, plus enums,
     /// extensions, and functions, so adding one cannot widen a view's boundary.
     func declaration(named name: String) throws -> String {
-        let pattern = #"(?m)^(?:(?:private|fileprivate|internal|public|package|open|final|indirect|nonisolated)\s+)*(?:struct|class|enum|actor|extension|func)\s+([A-Za-z_][A-Za-z0-9_]*)\b"#
+        let pattern =
+            #"(?m)^(?:(?:private|fileprivate|internal|public|package|open|final|indirect|nonisolated)\s+)*(?:struct|class|enum|actor|extension|func)\s+([A-Za-z_][A-Za-z0-9_]*)\b"#
         let expression = try NSRegularExpression(pattern: pattern)
         var declarations: [String] = []
         for file in files {
@@ -45,12 +47,15 @@ struct AppSource {
             )
             for (index, match) in matches.enumerated()
             where source.substring(with: match.range(at: 1)) == name {
-                let end = index + 1 < matches.count
+                let end =
+                    index + 1 < matches.count
                     ? matches[index + 1].range.location : source.length
-                declarations.append(source.substring(with: NSRange(
-                    location: match.range.location,
-                    length: end - match.range.location
-                )))
+                declarations.append(
+                    source.substring(
+                        with: NSRange(
+                            location: match.range.location,
+                            length: end - match.range.location
+                        )))
             }
         }
         guard let declaration = declarations.first else {

@@ -24,10 +24,10 @@ ArkTrace 属于 [ArkDeck 组织](https://github.com/ArkDeck)。[ArkDeck](https:/
 
 ArkTrace 仍在开发中，没有打过 tag 的发布版本，也没有发布的安装包，请从源码构建。
 
-- 纯 Swift 产品（App、CLI 与库）已通过 Phase 0–7 的验证门，其中包括在 DAYU 200 真机上闭合的一次调试闭环。任务索引见 [docs/archive/TASKS.md](docs/archive/TASKS.md)，最终报告见 [docs/archive/PHASE_6_VERIFICATION.md](docs/archive/PHASE_6_VERIFICATION.md)。
+- 纯 Swift 产品（App、CLI 与库）已通过发布验证门，其中包括在 DAYU 200 真机上闭合的一次调试闭环（`hack/test_phase6.sh`）。
 - ArkTrace 面向 Apple silicon 与 macOS 26 及以上平台（Swift 6.4 / Swift language mode 6）。
 
-已知限制：采集需要 OpenHarmony SDK `hdc`、已连接设备和设备侧 `hiprofiler_cmd`。查看器不画 irq / hilog / syscall 泳道（这几张表在目前核对过的每个真机库里都是 0 行），不提供用户自定义配色，区间统计也还没有 min/avg/max 分位——见 [docs/archive/UPSTREAM_ALIGNMENT_AUDIT.md](docs/archive/UPSTREAM_ALIGNMENT_AUDIT.md) §10。CLI 与 ArkDeck analyzer 是 host-only，不获得设备权限。在 macOS 26 基线之前签名的分发产物基于 macOS 14 构建，仅作为历史证据保留。
+已知限制：采集需要 OpenHarmony SDK `hdc`、已连接设备和设备侧 `hiprofiler_cmd`。查看器不画 irq / hilog / syscall 泳道（这几张表在目前核对过的每个真机库里都是 0 行），不提供用户自定义配色，区间统计也还没有 min/avg/max 分位。CLI 与 ArkDeck analyzer 是 host-only，不获得设备权限。在 macOS 26 基线之前签名的分发产物基于 macOS 14 构建，仅作为历史证据保留。
 
 ## 特性
 
@@ -195,11 +195,10 @@ ArkTrace 不重写 parser，而是复用 pinned 的上游 TraceStreamer：[openh
 | [`sources/`](sources/) | 纯 Swift 包的 target：Core、Parser、Store、Runtime、Analysis、Rendering、AppSupport、Capture、CLI |
 | [`apple/`](apple/) | Xcode 工程与 `ArkTraceApp` macOS App |
 | [`api/`](api/) | 机器契约与共享测试向量 |
-| [`openspec/`](openspec/) | 当前能力的规格与变更历史 |
 | [`test/`](test/) | Swift 测试 target，以及 Trace、数据库与证据 fixture |
 | [`third_party/`](third_party/) | pinned TraceStreamer 的配方、source lock 与 license 清单 |
-| [`hack/`](hack/) | 构建、验证、打包与 CI 脚本 |
-| [`docs/`](docs/) | 设计、指南与历史归档 |
+| [`hack/`](hack/) | 构建、lint、验证、打包与 CI 脚本 |
+| [`docs/`](docs/) | 架构设计与使用/集成指南 |
 
 ## 文档
 
@@ -207,14 +206,11 @@ ArkTrace 不重写 parser，而是复用 pinned 的上游 TraceStreamer：[openh
 |---|---|
 | [docs/design/DESIGN.md](docs/design/DESIGN.md) | 产品与技术设计：证据基线、架构、域模型、TraceStreamer 集成、Renderer、ArkDeck 边界、验证门 |
 | [docs/design/CAPTURE.md](docs/design/CAPTURE.md) | App-only HDC 采集流程、预设、生命周期、安全边界与故障排查 |
-| [docs/design/SPECIFICATION.md](docs/design/SPECIFICATION.md) | 规范性需求（`AT-*`）、machine JSON contract、端到端验收场景（`AC-AT-*`）、Definition of Done |
 | [docs/design/TRACE_STREAMER.md](docs/design/TRACE_STREAMER.md) | Pinned TraceStreamer revision、构建配方、identity 与调用约束 |
 | [docs/guides/CLI.md](docs/guides/CLI.md) | `arktrace` 命令、flags、Machine JSON、exit status、signal 与隐私 |
 | [docs/guides/CLI_DISTRIBUTION.md](docs/guides/CLI_DISTRIBUTION.md) | 可固定的 CLI App layout、manifest、签名/notarization、升级与回滚 |
 | [docs/guides/APP_DISTRIBUTION.md](docs/guides/APP_DISTRIBUTION.md) | ArkTrace.app 签名、notarization 与分发决策 |
 | [docs/guides/ARKDECK_INTEGRATION.md](docs/guides/ARKDECK_INTEGRATION.md) | ArkDeck 组合方式、production profile 与真实 Artifact 链路 |
-| [docs/archive/TASKS.md](docs/archive/TASKS.md) | 各阶段任务索引与验证门状态 |
-| 验证报告：[Phase 1](docs/archive/PHASE_1_VERIFICATION.md) · [Phase 2](docs/archive/PHASE_2_VERIFICATION.md) · [Phase 3](docs/archive/PHASE_3_VERIFICATION.md) · [Phase 6](docs/archive/PHASE_6_VERIFICATION.md) | 各阶段证据：fixture、hash、benchmark、gate 与已知限制 |
 | [CHANGELOG.md](CHANGELOG.md) | 值得记录的变更 |
 
 ## 参与贡献

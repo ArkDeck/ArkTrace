@@ -1,50 +1,61 @@
 import AppKit
 import ArkTraceCore
-@testable import ArkTraceRendering
 import XCTest
+
+@testable import ArkTraceRendering
 
 final class TimelineStaleKeyboardFocusTests: XCTestCase {
     @MainActor
-    private func snapshot(_ primitives: [TimelinePrimitive], generation: UInt64,
-                          isLoading: Bool = false) throws -> TimelineSnapshot {
+    private func snapshot(
+        _ primitives: [TimelinePrimitive], generation: UInt64,
+        isLoading: Bool = false
+    ) throws -> TimelineSnapshot {
         let viewport = try TimelineViewport(
             range: TraceTimeRange.query(startNs: 0, endNs: 1_000),
             widthPoints: 100, heightPoints: 80, generation: generation
         )
-        let tracks: [TimelineTrackSnapshot] = isLoading && primitives.isEmpty ? [] : [
-            TimelineTrackSnapshot(descriptor: TrackDescriptor(title: "CPU 0", source: .cpu(0)),
-                                  y: 0, height: 28, primitives: primitives)
-        ]
-        return TimelineSnapshot(viewport: viewport, tracks: tracks,
-                                generation: generation, dataQuality: TraceDataQuality(), isLoading: isLoading)
+        let tracks: [TimelineTrackSnapshot] =
+            isLoading && primitives.isEmpty
+            ? []
+            : [
+                TimelineTrackSnapshot(
+                    descriptor: TrackDescriptor(title: "CPU 0", source: .cpu(0)),
+                    y: 0, height: 28, primitives: primitives)
+            ]
+        return TimelineSnapshot(
+            viewport: viewport, tracks: tracks,
+            generation: generation, dataQuality: TraceDataQuality(), isLoading: isLoading)
     }
 
     private func detail(_ row: Int64) throws -> TimelinePrimitive {
-        .detail(TimelineDetailPrimitive(
-            trackID: TrackDescriptor(title: "CPU 0", source: .cpu(0)).id,
-            eventKey: EventKey(table: .schedSlice, rowID: row),
-            range: try TraceTimeRange(startNs: 100, endNs: 200), label: "event"
-        ))
+        .detail(
+            TimelineDetailPrimitive(
+                trackID: TrackDescriptor(title: "CPU 0", source: .cpu(0)).id,
+                eventKey: EventKey(table: .schedSlice, rowID: row),
+                range: try TraceTimeRange(startNs: 100, endNs: 200), label: "event"
+            ))
     }
 
     private func returnKey() throws -> NSEvent {
-        try XCTUnwrap(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-            windowNumber: 0, context: nil, characters: "\r",
-            charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36
-        ))
+        try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: 0, context: nil, characters: "\r",
+                charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36
+            ))
     }
 
     @MainActor
     func testReturnDoesNotActivateRemovedDetailInDensityOrEmptySnapshot() throws {
         let key = EventKey(table: .schedSlice, rowID: 1)
-        let density = TimelinePrimitive.density(TimelineDensityPrimitive(
-            trackID: TrackDescriptor(title: "CPU 0", source: .cpu(0)).id,
-            bucket: TraceDensityBucket(
-                range: try TraceTimeRange.query(startNs: 0, endNs: 1_000),
-                eventCount: 10, occupiedNs: nil, utilization: nil, dominant: nil
-            )
-        ))
+        let density = TimelinePrimitive.density(
+            TimelineDensityPrimitive(
+                trackID: TrackDescriptor(title: "CPU 0", source: .cpu(0)).id,
+                bucket: TraceDensityBucket(
+                    range: try TraceTimeRange.query(startNs: 0, endNs: 1_000),
+                    eventCount: 10, occupiedNs: nil, utilization: nil, dominant: nil
+                )
+            ))
         for replacement in [[density], []] {
             let view = TimelineNSView(frame: CGRect(x: 0, y: 0, width: 100, height: 80))
             view.snapshot = try snapshot([detail(1)], generation: 1)

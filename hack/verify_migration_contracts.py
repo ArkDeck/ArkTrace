@@ -9,7 +9,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def main():
+    import verify_architecture_lint
     import verify_arkdeck_contract
+    assert verify_architecture_lint.main([]) == 0, "architecture lint failed"
     verify_arkdeck_contract.main(["--check"])
 
     source = (ROOT / "sources/ArkTraceCore/Model/TraceModels.swift").read_text(encoding="utf-8")

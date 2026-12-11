@@ -65,7 +65,8 @@ struct TraceViewStateStore: Sendable {
         else { return nil }
         self.traceSHA256 = traceSHA256
         self.parserKey = parserKey
-        entryURL = cacheDirectory
+        entryURL =
+            cacheDirectory
             .appending(path: traceSHA256, directoryHint: .isDirectory)
             .appending(path: parserKey, directoryHint: .isDirectory)
     }
@@ -122,8 +123,9 @@ struct TraceViewStateStore: Sendable {
         // Transient marks are the current selection made visible, not a
         // bookmark; persisting them would resurrect a stale highlight.
         let persistentMarks = annotations.marks.filter(\.isPersistent)
-        guard !annotations.flags.isEmpty || !persistentMarks.isEmpty
-            || !favoriteTrackIDs.isEmpty
+        guard
+            !annotations.flags.isEmpty || !persistentMarks.isEmpty
+                || !favoriteTrackIDs.isEmpty
         else {
             try? FileManager.default.removeItem(at: fileURL)
             return

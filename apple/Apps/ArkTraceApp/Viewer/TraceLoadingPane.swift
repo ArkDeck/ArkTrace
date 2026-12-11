@@ -71,8 +71,8 @@ struct TraceLoadingPane: View {
             // a bar: the geometry stays put as the open moves between stages
             // that can measure themselves and stages that cannot.
             ProgressView(value: fraction)
-            .progressViewStyle(.linear)
-            .frame(width: 260)
+                .progressViewStyle(.linear)
+                .frame(width: 260)
             VStack(spacing: 5) {
                 if let fileName {
                     Text(fileName)

@@ -14,7 +14,6 @@ set -u
 
 repository_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 evidence="$repository_root/test/fixtures/release-evidence/phase6-real-debug-loop.json"
-scenario="$repository_root/docs/archive/PHASE_6_SCENARIO.md"
 failures=0
 
 fail() {
@@ -28,7 +27,6 @@ pass() {
 
 command -v jq >/dev/null 2>&1 || { fail "jq is required"; exit 1; }
 [ -f "$evidence" ] || { fail "evidence document is absent: test/fixtures/release-evidence/phase6-real-debug-loop.json"; exit 1; }
-[ -f "$scenario" ] || { fail "frozen scenario is absent: docs/archive/PHASE_6_SCENARIO.md"; exit 1; }
 jq -e . "$evidence" >/dev/null 2>&1 || { fail "evidence document is not valid JSON"; exit 1; }
 
 # The evidence must never carry a user's absolute path or a secret.
@@ -47,12 +45,11 @@ fi
 # changed.
 #
 # The 2026-08-16 CLI re-pin therefore did not update them on its own — it left
-# this gate attesting a retired binary until the DAYU 200 scenario in
-# docs/archive/PHASE_6_SCENARIO.md was re-run. The same discipline applied to the
-# 2026-08-17 macOS 26 / Swift 6.3 re-pin (source 61d0f2a): the scenario was
-# re-run end to end on that distribution (PHASE_6_SCENARIO.md §10.3), both
-# rounds reached the same verdict, and tool and parser below moved together
-# with the freshly captured evidence.
+# this gate attesting a retired binary until the DAYU 200 closed-loop scenario
+# was re-run. The same discipline applied to the 2026-08-17 macOS 26 / Swift 6.3
+# re-pin (source 61d0f2a): the scenario was re-run end to end on that
+# distribution, both rounds reached the same verdict, and tool and parser below
+# moved together with the freshly captured evidence.
 expected_tool=cdfc91679211c7537db343693b035e1b7c9752beadd9b60dd9cfad90874829c1
 expected_parser=7c5ed515fc4d74517476fb901e3f7812914cb33b651324f49466d709d4641b35
 expected_revision=447a0a49a7b3b914d6e9bd00648ba5a340f6fbf6
@@ -151,10 +148,12 @@ fi
     || fail "evidence declares third-party process names"
 pass "privacy contract holds"
 
-# The scenario document must still carry the frozen sections the evidence cites.
-grep -q '## 9. 成功指标（冻结）' "$scenario" || fail "frozen metric section is missing"
-grep -q '## 10. 判定规则（冻结）' "$scenario" || fail "frozen decision rule section is missing"
-pass "frozen scenario sections present"
+# Recorded metric schema must carry both primary decision metrics as numbers.
+jq -e '
+    (.comparison.M1_appProcessShareOfOneCPU.relativeDelta | type == "number")
+    and (.comparison.M2_appMainThreadShareOfOneCPU.relativeDelta | type == "number")
+' "$evidence" >/dev/null 2>&1 || fail "primary decision metrics are missing or non-numeric"
+pass "primary decision metrics M1 and M2 are present and numeric"
 
 # The confirmatory Phase 6 documents do not carry the release verdict, so they
 # are not re-derived here. They are still published evidence, so the two

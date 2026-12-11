@@ -214,7 +214,8 @@ package struct TraceSummaryFacts: Hashable, Codable, Sendable {
         warnings: [String] = [],
         qualityIssues: [TraceDataQualityIssue] = []
     ) {
-        self.init(cpuCount: cpuCount, processCount: processCount, threadCount: threadCount,
+        self.init(
+            cpuCount: cpuCount, processCount: processCount, threadCount: threadCount,
             cpuSliceCount: cpuSliceCount, threadStateCount: threadStateCount, namedSliceCount: namedSliceCount,
             counterSeriesCount: counterSeriesCount, eventCountBySource: eventCountBySource,
             dataQuality: TraceDataQuality(warnings: warnings, issues: qualityIssues))
@@ -225,7 +226,8 @@ package struct TraceSummaryFacts: Hashable, Codable, Sendable {
     public init(
         cpuCount: TraceBoundedCount?, processCount: TraceBoundedCount, threadCount: TraceBoundedCount,
         cpuSliceCount: TraceBoundedCount?, threadStateCount: TraceBoundedCount?, namedSliceCount: TraceBoundedCount?,
-        counterSeriesCount: TraceBoundedCount?, eventCountBySource: TraceEventSourceCounts?, dataQuality: TraceDataQuality
+        counterSeriesCount: TraceBoundedCount?, eventCountBySource: TraceEventSourceCounts?,
+        dataQuality: TraceDataQuality
     ) {
         self.cpuCount = cpuCount
         self.processCount = processCount
@@ -328,7 +330,8 @@ package struct TraceRepositoryEventBatch: Sendable {
         densities: [TraceDensityQuery] = [],
         threads: [ThreadQuery] = []
     ) throws {
-        let count = cpuSlices.count + threadStates.count + slices.count
+        let count =
+            cpuSlices.count + threadStates.count + slices.count
             + counters.count + counterSeries.count + densities.count + threads.count
         guard (1...Self.maximumQueryCount).contains(count) else {
             throw ArkTraceError(

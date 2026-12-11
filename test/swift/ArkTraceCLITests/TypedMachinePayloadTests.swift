@@ -1,8 +1,9 @@
-@testable import ArkTraceAnalysis
-@testable import ArkTraceCLI
 import ArkTraceCore
 import Foundation
 import XCTest
+
+@testable import ArkTraceAnalysis
+@testable import ArkTraceCLI
 
 final class TypedMachinePayloadTests: XCTestCase {
     func testEachPhase2CommandEncodesAnExactTypedResult() throws {
@@ -30,11 +31,13 @@ final class TypedMachinePayloadTests: XCTestCase {
                 ["--json", "doctor"],
                 try .doctor(
                     selfTest: false,
-                    checks: [try CLIMachineDoctorCheck(
-                        code: "sqlite",
-                        name: "SQLite",
-                        status: .ok
-                    )]
+                    checks: [
+                        try CLIMachineDoctorCheck(
+                            code: "sqlite",
+                            name: "SQLite",
+                            status: .ok
+                        )
+                    ]
                 ),
                 ["checks", "selfTest"]
             ),
@@ -92,10 +95,12 @@ final class TypedMachinePayloadTests: XCTestCase {
             )
             let result = try XCTUnwrap(object["result"] as? [String: Any])
             XCTAssertEqual(Set(result.keys), resultKeys)
-            XCTAssertEqual(Set(object.keys), [
-                "schemaVersion", "tool", "trace", "request", "limits", "result",
-                "dataQuality", "truncation", "provenance",
-            ])
+            XCTAssertEqual(
+                Set(object.keys),
+                [
+                    "schemaVersion", "tool", "trace", "request", "limits", "result",
+                    "dataQuality", "truncation", "provenance",
+                ])
         }
     }
 
@@ -173,17 +178,20 @@ final class TypedMachinePayloadTests: XCTestCase {
             .threads(
                 metadata: metadata,
                 preparation: preparation,
-                page: BoundedPage(items: [TraceThread(
-                    key: ThreadKey(itid: 1),
-                    processKey: nil,
-                    tid: 1,
-                    pid: nil,
-                    name: nil,
-                    processName: nil,
-                    startNs: nil,
-                    endNs: nil,
-                    isMainThread: nil
-                )], truncated: true)
+                page: BoundedPage(
+                    items: [
+                        TraceThread(
+                            key: ThreadKey(itid: 1),
+                            processKey: nil,
+                            tid: 1,
+                            pid: nil,
+                            name: nil,
+                            processName: nil,
+                            startNs: nil,
+                            endNs: nil,
+                            isMainThread: nil
+                        )
+                    ], truncated: true)
             ),
             arguments: ["--json", "threads", "trace", "--limit", "1"]
         )
@@ -205,10 +213,12 @@ final class TypedMachinePayloadTests: XCTestCase {
             threadStateCount: 0,
             namedSliceCount: 0,
             counterSeriesCount: 0,
-            eventCountBySource: [TraceEventSourceCount(
-                source: "received",
-                count: aggregate
-            )],
+            eventCountBySource: [
+                TraceEventSourceCount(
+                    source: "received",
+                    count: aggregate
+                )
+            ],
             capabilities: metadata.capabilities,
             schemaFingerprint: metadata.schemaFingerprint,
             dataQuality: metadata.dataQuality,
@@ -232,11 +242,13 @@ final class TypedMachinePayloadTests: XCTestCase {
             upstreamDatabaseSHA256: preparation.upstreamDatabaseSHA256,
             upstreamDatabaseByteCount: preparation.upstreamDatabaseByteCount
         )
-        XCTAssertThrowsError(try CLIMachineCommandPayload.inspect(
-            metadata: metadata,
-            preparation: mismatchedPreparation,
-            cacheHit: false
-        )) { error in
+        XCTAssertThrowsError(
+            try CLIMachineCommandPayload.inspect(
+                metadata: metadata,
+                preparation: mismatchedPreparation,
+                cacheHit: false
+            )
+        ) { error in
             XCTAssertEqual((error as? ArkTraceError)?.stage, .encoding)
         }
 
@@ -256,11 +268,12 @@ final class TypedMachinePayloadTests: XCTestCase {
             dataQuality: TraceDataQuality(),
             truncatedSections: []
         )
-        XCTAssertThrowsError(try CLIMachineCommandPayload.summary(
-            metadata: metadata,
-            preparation: preparation,
-            summary: inconsistentSummary
-        ))
+        XCTAssertThrowsError(
+            try CLIMachineCommandPayload.summary(
+                metadata: metadata,
+                preparation: preparation,
+                summary: inconsistentSummary
+            ))
 
         let doctor = try CLIMachineCommandPayload.doctor(selfTest: false, checks: [])
         let inspectInvocation = try CLIArgumentParser().parse(["--json", "inspect", "trace"])
@@ -301,11 +314,12 @@ final class TypedMachinePayloadTests: XCTestCase {
             dataQuality: TraceDataQuality(),
             truncatedSections: [.cpuCount]
         )
-        XCTAssertThrowsError(try CLIMachineCommandPayload.summary(
-            metadata: unsupportedMetadata,
-            preparation: preparation,
-            summary: mismatched
-        ))
+        XCTAssertThrowsError(
+            try CLIMachineCommandPayload.summary(
+                metadata: unsupportedMetadata,
+                preparation: preparation,
+                summary: mismatched
+            ))
 
         let duplicateSources = TraceSummary(
             range: try TraceTimeRange.query(startNs: 0, endNs: metadata.durationNs),
@@ -326,11 +340,12 @@ final class TypedMachinePayloadTests: XCTestCase {
             dataQuality: metadata.dataQuality,
             truncatedSections: []
         )
-        XCTAssertThrowsError(try CLIMachineCommandPayload.summary(
-            metadata: metadata,
-            preparation: preparation,
-            summary: duplicateSources
-        ))
+        XCTAssertThrowsError(
+            try CLIMachineCommandPayload.summary(
+                metadata: metadata,
+                preparation: preparation,
+                summary: duplicateSources
+            ))
 
         let binaryDistinctUnicode = TraceSummary(
             range: duplicateSources.range,
@@ -351,11 +366,12 @@ final class TypedMachinePayloadTests: XCTestCase {
             dataQuality: duplicateSources.dataQuality,
             truncatedSections: []
         )
-        XCTAssertNoThrow(try CLIMachineCommandPayload.summary(
-            metadata: metadata,
-            preparation: preparation,
-            summary: binaryDistinctUnicode
-        ))
+        XCTAssertNoThrow(
+            try CLIMachineCommandPayload.summary(
+                metadata: metadata,
+                preparation: preparation,
+                summary: binaryDistinctUnicode
+            ))
     }
 
     func testTraceSnapshotRejectsCrossTraceProvenanceEvenWithSameSchema() throws {
@@ -367,11 +383,13 @@ final class TypedMachinePayloadTests: XCTestCase {
             sourceByteCount: metadata.sourceByteCount,
             databasePreparation: preparation
         )
-        XCTAssertThrowsError(try CLIMachineTraceSnapshot(
-            parsed: otherParsed,
-            metadata: metadata,
-            cacheHit: false
-        )) { error in
+        XCTAssertThrowsError(
+            try CLIMachineTraceSnapshot(
+                parsed: otherParsed,
+                metadata: metadata,
+                cacheHit: false
+            )
+        ) { error in
             XCTAssertEqual((error as? ArkTraceError)?.details["reason"], "sessionProvenanceMismatch")
         }
     }
@@ -569,20 +587,22 @@ final class TypedMachinePayloadTests: XCTestCase {
             dataQuality: metadata.dataQuality,
             truncatedSections: []
         )
-        XCTAssertThrowsError(try CLIMachineCommandPayload.context(
-            bound: CLIMachineBoundTraceResult(
-                snapshot: testSnapshot(
-                    metadata: metadata, preparation: preparation, cacheHit: false
-                ),
-                value: TraceContext(
-                    range: range,
-                    processes: [], threads: [], cpuSlices: [], threadStates: [],
-                    slices: [], counters: [], summary: mismatchedSummary,
-                    dataQuality: metadata.dataQuality,
-                    truncation: truncation()
+        XCTAssertThrowsError(
+            try CLIMachineCommandPayload.context(
+                bound: CLIMachineBoundTraceResult(
+                    snapshot: testSnapshot(
+                        metadata: metadata, preparation: preparation, cacheHit: false
+                    ),
+                    value: TraceContext(
+                        range: range,
+                        processes: [], threads: [], cpuSlices: [], threadStates: [],
+                        slices: [], counters: [], summary: mismatchedSummary,
+                        dataQuality: metadata.dataQuality,
+                        truncation: truncation()
+                    )
                 )
             )
-        )) { error in
+        ) { error in
             XCTAssertEqual(
                 (error as? ArkTraceError)?.details["reason"],
                 "contextSummaryMismatch"
@@ -639,14 +659,18 @@ final class TypedMachinePayloadTests: XCTestCase {
             kind: .deterministicBatch,
             parameters: analysisParameters,
             range: range,
-            cpuUtilization: [TraceCPUUtilization(
-                cpu: 0, rawRunningNs: 1, occupiedNs: 1,
-                sliceCount: 1, utilization: 0.01
-            )],
-            topProcesses: [TraceRunningProcess(
-                processKey: ProcessKey(ipid: 1), pid: 1, name: nil,
-                runningNs: 1, shareOfOneCPU: 0.01, sliceCount: 1
-            )],
+            cpuUtilization: [
+                TraceCPUUtilization(
+                    cpu: 0, rawRunningNs: 1, occupiedNs: 1,
+                    sliceCount: 1, utilization: 0.01
+                )
+            ],
+            topProcesses: [
+                TraceRunningProcess(
+                    processKey: ProcessKey(ipid: 1), pid: 1, name: nil,
+                    runningNs: 1, shareOfOneCPU: 0.01, sliceCount: 1
+                )
+            ],
             topThreads: [], longSlices: [], threadStateDistribution: [],
             schedulingLatency: TraceSchedulingLatencyResult(
                 supported: false, unsupportedReason: .capabilityUnavailable,
@@ -752,12 +776,13 @@ final class TypedMachinePayloadTests: XCTestCase {
     }
 
     func testMachineErrorDirectConstructionNormalizesInvalidRetryability() {
-        let error = CLIMachineError(ArkTraceError(
-            code: .traceSchemaUnsupported,
-            stage: .validating,
-            message: "caller controlled",
-            retryable: true
-        ))
+        let error = CLIMachineError(
+            ArkTraceError(
+                code: .traceSchemaUnsupported,
+                stage: .validating,
+                message: "caller controlled",
+                retryable: true
+            ))
         XCTAssertEqual(error.code, .internalError)
         XCTAssertEqual(error.stage, .encoding)
         XCTAssertFalse(error.retryable)
@@ -765,30 +790,35 @@ final class TypedMachinePayloadTests: XCTestCase {
     }
 
     func testTypedSupplementalFieldsCannotCarryDiagnosticsOrPaths() throws {
-        XCTAssertThrowsError(try CLIMachineDoctorCheck(
-            code: "parser",
-            name: "/Users/private/trace_streamer",
-            status: .ok
-        ))
-        let quality = try CLIMachineDataQuality(TraceDataQuality(issues: [
-            TraceDataQualityIssue(
-                category: .invalidValue,
-                scope: "process.start_ts",
-                message: "source /Users/private/trace.htrace"
-            ),
-        ]))
+        XCTAssertThrowsError(
+            try CLIMachineDoctorCheck(
+                code: "parser",
+                name: "/Users/private/trace_streamer",
+                status: .ok
+            ))
+        let quality = try CLIMachineDataQuality(
+            TraceDataQuality(issues: [
+                TraceDataQualityIssue(
+                    category: .invalidValue,
+                    scope: "process.start_ts",
+                    message: "source /Users/private/trace.htrace"
+                )
+            ]))
         let warning = try XCTUnwrap(quality.warnings.first)
         XCTAssertEqual(warning.scope, "process.start_ts")
         XCTAssertEqual(warning.category, .invalidValue)
         XCTAssertNil(warning.message)
-        XCTAssertThrowsError(try CLIMachineDataQuality(TraceDataQuality(issues: [
-            TraceDataQualityIssue(category: .invalidValue, scope: "SELECT.secret"),
-        ])))
-        XCTAssertThrowsError(try CLIMachineDoctorCheck(
-            code: "sqlite",
-            name: "SELECT * FROM secret",
-            status: .ok
-        ))
+        XCTAssertThrowsError(
+            try CLIMachineDataQuality(
+                TraceDataQuality(issues: [
+                    TraceDataQualityIssue(category: .invalidValue, scope: "SELECT.secret")
+                ])))
+        XCTAssertThrowsError(
+            try CLIMachineDoctorCheck(
+                code: "sqlite",
+                name: "SELECT * FROM secret",
+                status: .ok
+            ))
     }
 
     private func encodedObject(
@@ -868,7 +898,7 @@ final class TypedMachinePayloadTests: XCTestCase {
                 TraceDataQualityIssue(
                     category: .probeTruncated,
                     scope: "thread.start_ts"
-                ),
+                )
             ])
         )
     }
@@ -921,11 +951,12 @@ extension CLIMachineCommandPayload {
         preparation: TraceDatabasePreparationResult,
         cacheHit: Bool
     ) throws -> Self {
-        try inspect(snapshot: testSnapshot(
-            metadata: metadata,
-            preparation: preparation,
-            cacheHit: cacheHit
-        ))
+        try inspect(
+            snapshot: testSnapshot(
+                metadata: metadata,
+                preparation: preparation,
+                cacheHit: cacheHit
+            ))
     }
 
     static func summary(
@@ -933,14 +964,15 @@ extension CLIMachineCommandPayload {
         preparation: TraceDatabasePreparationResult,
         summary: TraceSummary
     ) throws -> Self {
-        try Self.summary(bound: CLIMachineBoundTraceResult(
-            snapshot: testSnapshot(
-                metadata: metadata,
-                preparation: preparation,
-                cacheHit: false
-            ),
-            value: summary
-        ))
+        try Self.summary(
+            bound: CLIMachineBoundTraceResult(
+                snapshot: testSnapshot(
+                    metadata: metadata,
+                    preparation: preparation,
+                    cacheHit: false
+                ),
+                value: summary
+            ))
     }
 
     static func processes(
@@ -948,14 +980,15 @@ extension CLIMachineCommandPayload {
         preparation: TraceDatabasePreparationResult,
         page: BoundedPage<TraceProcess>
     ) throws -> Self {
-        try processes(bound: CLIMachineBoundTraceResult(
-            snapshot: testSnapshot(
-                metadata: metadata,
-                preparation: preparation,
-                cacheHit: false
-            ),
-            value: page
-        ))
+        try processes(
+            bound: CLIMachineBoundTraceResult(
+                snapshot: testSnapshot(
+                    metadata: metadata,
+                    preparation: preparation,
+                    cacheHit: false
+                ),
+                value: page
+            ))
     }
 
     static func threads(
@@ -963,14 +996,15 @@ extension CLIMachineCommandPayload {
         preparation: TraceDatabasePreparationResult,
         page: BoundedPage<TraceThread>
     ) throws -> Self {
-        try threads(bound: CLIMachineBoundTraceResult(
-            snapshot: testSnapshot(
-                metadata: metadata,
-                preparation: preparation,
-                cacheHit: false
-            ),
-            value: page
-        ))
+        try threads(
+            bound: CLIMachineBoundTraceResult(
+                snapshot: testSnapshot(
+                    metadata: metadata,
+                    preparation: preparation,
+                    cacheHit: false
+                ),
+                value: page
+            ))
     }
 }
 

@@ -7,7 +7,8 @@ final class TimelineAnnotationExtremaTests: XCTestCase {
         let flag = TimelineFlag(id: .max, timestampNs: .max, label: "end", colorIndex: .max)
         XCTAssertEqual(flag.pointRange, try TraceTimeRange.query(startNs: .max - 1, endNs: .max))
         XCTAssertEqual(flag.timestampNs, .max)
-        XCTAssertEqual(TimelineFlag(id: .min, timestampNs: .min, label: "negative", colorIndex: .min).pointRange,
+        XCTAssertEqual(
+            TimelineFlag(id: .min, timestampNs: .min, label: "negative", colorIndex: .min).pointRange,
             try TraceTimeRange.query(startNs: 0, endNs: 1))
     }
     func testColorCycleKeepsOrdinaryIndicesAndAdvancesMaximumPaletteColor() {

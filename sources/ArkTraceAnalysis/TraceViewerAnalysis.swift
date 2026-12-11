@@ -71,130 +71,139 @@ package struct TraceViewerSearchEngine: Sendable {
 
     public func search(_ request: TraceViewerSearchRequest) async throws -> TraceSearchResults {
         do {
-        let deadline = ContinuousClock.now.advanced(by: request.timeout)
-        try Self.check(deadline)
-        let metadata = try await repository.metadata()
-        try Self.check(deadline)
-        let perKindLimit = min(1_001, request.limit + 1)
-        let normalized = request.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let wantsProcesses = request.domains.contains(.process)
-        let wantsThreads = request.domains.contains(.thread)
-        let explicitProcessKey = wantsProcesses
-            ? Self.prefixedIdentity(normalized, prefix: "ipid:") : nil
-        let explicitThreadKey = wantsThreads
-            ? Self.prefixedIdentity(normalized, prefix: "itid:") : nil
-        var processes = wantsProcesses
-            ? try await repository.processes(
-                ProcessQuery(
-                    name: request.text,
-                    nameMatch: .contains,
-                    limit: perKindLimit,
-                    deadline: deadline
+            let deadline = ContinuousClock.now.advanced(by: request.timeout)
+            try Self.check(deadline)
+            let metadata = try await repository.metadata()
+            try Self.check(deadline)
+            let perKindLimit = min(1_001, request.limit + 1)
+            let normalized = request.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let wantsProcesses = request.domains.contains(.process)
+            let wantsThreads = request.domains.contains(.thread)
+            let explicitProcessKey =
+                wantsProcesses
+                ? Self.prefixedIdentity(normalized, prefix: "ipid:") : nil
+            let explicitThreadKey =
+                wantsThreads
+                ? Self.prefixedIdentity(normalized, prefix: "itid:") : nil
+            var processes =
+                wantsProcesses
+                ? try await repository.processes(
+                    ProcessQuery(
+                        name: request.text,
+                        nameMatch: .contains,
+                        limit: perKindLimit,
+                        deadline: deadline
+                    )
                 )
-            )
-            : BoundedPage(items: [], truncated: false)
-        var threads = wantsThreads
-            ? try await repository.threads(
-                ThreadQuery(
-                    name: request.text,
-                    nameMatch: .contains,
-                    limit: perKindLimit,
-                    deadline: deadline
+                : BoundedPage(items: [], truncated: false)
+            var threads =
+                wantsThreads
+                ? try await repository.threads(
+                    ThreadQuery(
+                        name: request.text,
+                        nameMatch: .contains,
+                        limit: perKindLimit,
+                        deadline: deadline
+                    )
                 )
-            )
-            : BoundedPage(items: [], truncated: false)
-        if let numeric = Int64(request.text) {
-            if wantsProcesses {
-                let pidMatches = try await repository.processes(
-                    ProcessQuery(pid: numeric, limit: perKindLimit, deadline: deadline)
-                )
-                processes = Self.merged(processes, pidMatches, key: { $0.key })
+                : BoundedPage(items: [], truncated: false)
+            if let numeric = Int64(request.text) {
+                if wantsProcesses {
+                    let pidMatches = try await repository.processes(
+                        ProcessQuery(pid: numeric, limit: perKindLimit, deadline: deadline)
+                    )
+                    processes = Self.merged(processes, pidMatches, key: { $0.key })
+                }
+                if wantsThreads {
+                    let tidMatches = try await repository.threads(
+                        ThreadQuery(tid: numeric, limit: perKindLimit, deadline: deadline)
+                    )
+                    threads = Self.merged(threads, tidMatches, key: { $0.key })
+                }
             }
-            if wantsThreads {
-                let tidMatches = try await repository.threads(
-                    ThreadQuery(tid: numeric, limit: perKindLimit, deadline: deadline)
+            if let explicitProcessKey {
+                let matches = try await repository.processes(
+                    ProcessQuery(
+                        processKey: ProcessKey(ipid: explicitProcessKey),
+                        limit: perKindLimit,
+                        deadline: deadline
+                    )
                 )
-                threads = Self.merged(threads, tidMatches, key: { $0.key })
+                processes = Self.merged(processes, matches, key: { $0.key })
             }
-        }
-        if let explicitProcessKey {
-            let matches = try await repository.processes(
-                ProcessQuery(
-                    processKey: ProcessKey(ipid: explicitProcessKey),
-                    limit: perKindLimit,
-                    deadline: deadline
+            if let explicitThreadKey {
+                let matches = try await repository.threads(
+                    ThreadQuery(
+                        threadKey: ThreadKey(itid: explicitThreadKey),
+                        limit: perKindLimit,
+                        deadline: deadline
+                    )
                 )
-            )
-            processes = Self.merged(processes, matches, key: { $0.key })
-        }
-        if let explicitThreadKey {
-            let matches = try await repository.threads(
-                ThreadQuery(
-                    threadKey: ThreadKey(itid: explicitThreadKey),
-                    limit: perKindLimit,
-                    deadline: deadline
+                threads = Self.merged(threads, matches, key: { $0.key })
+            }
+            let fullRange = try TraceTimeRange.query(startNs: 0, endNs: metadata.durationNs)
+            let slices =
+                request.domains.contains(.slice)
+                ? try await repository.slices(
+                    TraceSliceQuery(
+                        range: fullRange,
+                        name: .contains(request.text),
+                        limit: perKindLimit,
+                        deadline: deadline
+                    )
                 )
-            )
-            threads = Self.merged(threads, matches, key: { $0.key })
-        }
-        let fullRange = try TraceTimeRange.query(startNs: 0, endNs: metadata.durationNs)
-        let slices = request.domains.contains(.slice)
-            ? try await repository.slices(
-                TraceSliceQuery(
-                    range: fullRange,
-                    name: .contains(request.text),
-                    limit: perKindLimit,
-                    deadline: deadline
-                )
-            )
-            : TraceEventPage<TraceSlice>(items: [], truncated: false)
-        try Self.check(deadline)
+                : TraceEventPage<TraceSlice>(items: [], truncated: false)
+            try Self.check(deadline)
 
-        var results: [TraceSearchResult] = []
-        results.reserveCapacity(
-            min(request.limit + 1, processes.items.count + threads.items.count + slices.items.count)
-        )
-        results.append(contentsOf: processes.items.map {
-            TraceSearchResult(
-                kind: .process,
-                title: $0.name ?? "PID \($0.pid)",
-                subtitle: "PID \($0.pid) · ipid \($0.key.ipid)",
-                processKey: $0.key,
-                threadKey: nil,
-                eventKey: nil,
-                range: Self.lifecycle(start: $0.startNs, end: $0.endNs)
+            var results: [TraceSearchResult] = []
+            results.reserveCapacity(
+                min(request.limit + 1, processes.items.count + threads.items.count + slices.items.count)
             )
-        })
-        results.append(contentsOf: threads.items.map {
-            TraceSearchResult(
-                kind: .thread,
-                title: $0.name ?? "TID \($0.tid)",
-                subtitle: "TID \($0.tid) · itid \($0.key.itid)",
-                processKey: $0.processKey,
-                threadKey: $0.key,
-                eventKey: nil,
-                range: Self.lifecycle(start: $0.startNs, end: $0.endNs)
+            results.append(
+                contentsOf: processes.items.map {
+                    TraceSearchResult(
+                        kind: .process,
+                        title: $0.name ?? "PID \($0.pid)",
+                        subtitle: "PID \($0.pid) · ipid \($0.key.ipid)",
+                        processKey: $0.key,
+                        threadKey: nil,
+                        eventKey: nil,
+                        range: Self.lifecycle(start: $0.startNs, end: $0.endNs)
+                    )
+                })
+            results.append(
+                contentsOf: threads.items.map {
+                    TraceSearchResult(
+                        kind: .thread,
+                        title: $0.name ?? "TID \($0.tid)",
+                        subtitle: "TID \($0.tid) · itid \($0.key.itid)",
+                        processKey: $0.processKey,
+                        threadKey: $0.key,
+                        eventKey: nil,
+                        range: Self.lifecycle(start: $0.startNs, end: $0.endNs)
+                    )
+                })
+            results.append(
+                contentsOf: slices.items.map {
+                    TraceSearchResult(
+                        kind: .slice,
+                        title: $0.name,
+                        subtitle: $0.category,
+                        processKey: $0.processKey,
+                        threadKey: $0.threadKey,
+                        eventKey: $0.key,
+                        range: $0.range
+                    )
+                })
+            results.sort(by: Self.ordered)
+            try Self.check(deadline)
+            let truncated =
+                processes.truncated || threads.truncated || slices.truncated
+                || results.count > request.limit
+            return TraceSearchResults(
+                items: Array(results.prefix(request.limit)),
+                truncated: truncated
             )
-        })
-        results.append(contentsOf: slices.items.map {
-            TraceSearchResult(
-                kind: .slice,
-                title: $0.name,
-                subtitle: $0.category,
-                processKey: $0.processKey,
-                threadKey: $0.threadKey,
-                eventKey: $0.key,
-                range: $0.range
-            )
-        })
-        results.sort(by: Self.ordered)
-        try Self.check(deadline)
-        let truncated = processes.truncated || threads.truncated || slices.truncated
-            || results.count > request.limit
-        return TraceSearchResults(
-            items: Array(results.prefix(request.limit)),
-            truncated: truncated
-        )
         } catch {
             if Task.isCancelled || error is CancellationError {
                 throw ArkTraceError(
@@ -230,7 +239,11 @@ package struct TraceViewerSearchEngine: Sendable {
 
     private static func ordered(_ lhs: TraceSearchResult, _ rhs: TraceSearchResult) -> Bool {
         func rank(_ kind: TraceSearchResultKind) -> Int {
-            switch kind { case .process: 0; case .thread: 1; case .slice: 2 }
+            switch kind {
+            case .process: 0
+            case .thread: 1
+            case .slice: 2
+            }
         }
         let left = rank(lhs.kind)
         let right = rank(rhs.kind)
@@ -363,20 +376,33 @@ public struct TraceLongSlice: Hashable, Codable, Sendable {
         try values.encode(key, forKey: .key)
         try values.encode(range, forKey: .range)
         try values.encode(name, forKey: .name)
-        if let category { try values.encode(category, forKey: .category) }
-        else { try values.encodeNil(forKey: .category) }
-        if let processKey { try values.encode(processKey, forKey: .processKey) }
-        else { try values.encodeNil(forKey: .processKey) }
-        if let threadKey { try values.encode(threadKey, forKey: .threadKey) }
-        else { try values.encodeNil(forKey: .threadKey) }
-        if let pid { try values.encode(pid, forKey: .pid) }
-        else { try values.encodeNil(forKey: .pid) }
-        if let tid { try values.encode(tid, forKey: .tid) }
-        else { try values.encodeNil(forKey: .tid) }
-        if let processName { try values.encode(processName, forKey: .processName) }
-        else { try values.encodeNil(forKey: .processName) }
-        if let threadName { try values.encode(threadName, forKey: .threadName) }
-        else { try values.encodeNil(forKey: .threadName) }
+        if let category {
+            try values.encode(category, forKey: .category)
+        } else {
+            try values.encodeNil(forKey: .category)
+        }
+        if let processKey {
+            try values.encode(processKey, forKey: .processKey)
+        } else {
+            try values.encodeNil(forKey: .processKey)
+        }
+        if let threadKey {
+            try values.encode(threadKey, forKey: .threadKey)
+        } else {
+            try values.encodeNil(forKey: .threadKey)
+        }
+        if let pid { try values.encode(pid, forKey: .pid) } else { try values.encodeNil(forKey: .pid) }
+        if let tid { try values.encode(tid, forKey: .tid) } else { try values.encodeNil(forKey: .tid) }
+        if let processName {
+            try values.encode(processName, forKey: .processName)
+        } else {
+            try values.encodeNil(forKey: .processName)
+        }
+        if let threadName {
+            try values.encode(threadName, forKey: .threadName)
+        } else {
+            try values.encodeNil(forKey: .threadName)
+        }
     }
 }
 
@@ -468,216 +494,218 @@ package struct TraceRangeAnalysisEngine: Sendable {
 
     public func analyze(_ request: TraceRangeAnalysisRequest) async throws -> TraceRangeAnalysis {
         do {
-        let deadline = ContinuousClock.now.advanced(by: request.timeout)
-        try Self.check(deadline)
-        // CPU utilization and top threads are two reductions over one scheduling
-        // page, not two Store budgets: `TraceRangeAnalysisRequest` exposes a
-        // single `maximumSlices`, so the two queries could only ever be
-        // byte-identical. Same rule the deterministic engine states — one
-        // immutable page per distinct query; distinct limits or filters would
-        // stay independent. The truncation flags stay per-section because
-        // `topThreads` is additionally cut by `topThreadLimit` after reduction.
-        // The three distinct queries go out in one batch, which the Store
-        // answers concurrently; three is far inside
-        // `TraceRepositoryEventBatch.maximumQueryCount`.
-        let pages = try await repository.eventBatch(
-            TraceRepositoryEventBatch(
-                cpuSlices: [
-                    CpuSliceQuery(
-                        range: request.range,
-                        limit: request.maximumSlices,
-                        deadline: deadline
-                    ),
-                ],
-                // Same query shape and limit the deterministic analysis uses,
-                // so the shared reduction below sees the identical interval set
-                // and the App and CLI cannot disagree (DESIGN §4.3 invariant 3).
-                threadStates: [
-                    ThreadStateQuery(
-                        range: request.range,
-                        limit: request.maximumStateIntervals,
-                        deadline: deadline
-                    ),
-                ],
-                slices: [
-                    TraceSliceQuery(
-                        range: request.range,
-                        minimumDurationNs: request.minimumLongSliceDurationNs,
-                        limit: request.maximumSlices,
-                        deadline: deadline
-                    ),
-                ]
-            )
-        )
-        let cpuPage = pages.cpuSlices[0]
-        let statePage = pages.threadStates[0]
-        let namedPage = pages.slices[0]
-        try Self.check(deadline)
-        var cpu: [Int64: (raw: Int64, count: Int)] = [:]
-        var threads: [ThreadKey: ThreadAccumulator] = [:]
-        for (index, slice) in cpuPage.items.enumerated() {
-            if index.isMultiple(of: 256) { try Self.check(deadline) }
-            let overlap = slice.range.clippedOverlapNs(with: request.range)
-            if let existingIndex = cpu.index(forKey: slice.cpu) {
-                var currentCPU = cpu.values[existingIndex]
-                currentCPU.raw = Self.saturatedAdd(currentCPU.raw, overlap)
-                currentCPU.count = Self.saturatedIncrement(currentCPU.count)
-                cpu.values[existingIndex] = currentCPU
-            } else {
-                cpu[slice.cpu] = (Self.saturatedAdd(0, overlap), 1)
-            }
-            if let key = slice.threadKey {
-                var value = threads.removeValue(forKey: key) ?? ThreadAccumulator()
-                value.tid = value.tid ?? slice.tid
-                value.pid = value.pid ?? slice.pid
-                value.name = value.name ?? slice.threadName
-                value.occupiedNs = Self.saturatedAdd(value.occupiedNs, overlap)
-                value.count = Self.saturatedIncrement(value.count)
-                var perCPU = value.perCPU[slice.cpu] ?? (0, 0)
-                perCPU.occupiedNs = Self.saturatedAdd(perCPU.occupiedNs, overlap)
-                perCPU.count = Self.saturatedIncrement(perCPU.count)
-                value.perCPU[slice.cpu] = perCPU
-                threads[key] = value
-            }
-        }
-        let cpuRows = cpu.map {
-            let raw = max(0, $0.value.raw)
-            let occupied = min(request.range.durationNs, raw)
-            return TraceCPUUtilization(
-                cpu: $0.key,
-                rawRunningNs: raw,
-                occupiedNs: occupied,
-                sliceCount: $0.value.count,
-                utilization: Double(occupied) / Double(request.range.durationNs)
-            )
-        }.sorted { $0.cpu < $1.cpu }
-        let topRows = threads.map {
-            TraceTopThread(
-                threadKey: $0.key,
-                tid: $0.value.tid,
-                pid: $0.value.pid,
-                name: $0.value.name,
-                occupiedNs: $0.value.occupiedNs,
-                shareOfOneCPU: Double($0.value.occupiedNs)
-                    / Double(request.range.durationNs),
-                sliceCount: $0.value.count,
-                cpuBreakdown: $0.value.perCPU
-                    .map {
-                        TraceThreadCPUShare(
-                            cpu: $0.key, occupiedNs: $0.value.occupiedNs,
-                            sliceCount: $0.value.count
+            let deadline = ContinuousClock.now.advanced(by: request.timeout)
+            try Self.check(deadline)
+            // CPU utilization and top threads are two reductions over one scheduling
+            // page, not two Store budgets: `TraceRangeAnalysisRequest` exposes a
+            // single `maximumSlices`, so the two queries could only ever be
+            // byte-identical. Same rule the deterministic engine states — one
+            // immutable page per distinct query; distinct limits or filters would
+            // stay independent. The truncation flags stay per-section because
+            // `topThreads` is additionally cut by `topThreadLimit` after reduction.
+            // The three distinct queries go out in one batch, which the Store
+            // answers concurrently; three is far inside
+            // `TraceRepositoryEventBatch.maximumQueryCount`.
+            let pages = try await repository.eventBatch(
+                TraceRepositoryEventBatch(
+                    cpuSlices: [
+                        CpuSliceQuery(
+                            range: request.range,
+                            limit: request.maximumSlices,
+                            deadline: deadline
                         )
-                    }
-                    .sorted { $0.cpu < $1.cpu }
-            )
-        }.sorted {
-            if $0.occupiedNs != $1.occupiedNs { return $0.occupiedNs > $1.occupiedNs }
-            return $0.threadKey.itid < $1.threadKey.itid
-        }
-        let longRows = Self.topLongSlices(namedPage.items, limit: request.longSliceLimit).map {
-            TraceLongSlice(
-                key: $0.key,
-                range: $0.range,
-                name: $0.name,
-                category: $0.category,
-                processKey: $0.processKey,
-                threadKey: $0.threadKey,
-                pid: $0.pid,
-                tid: $0.tid,
-                processName: $0.processName,
-                threadName: $0.threadName
-            )
-        }
-        let stateRows = try TraceDeterministicAnalysisEngine.stateDistribution(
-            statePage.items, request.range, deadline
-        )
-        let sliceAggregates = try Self.sliceNameAggregates(
-            namedPage.items, request.range, deadline
-        )
-        try Self.check(deadline)
-        var issues = cpuPage.dataQuality.issues
-            + namedPage.dataQuality.issues
-            + statePage.dataQuality.issues
-        let overlapCPUCount = cpuRows.reduce(into: 0) {
-            if $1.rawRunningNs > request.range.durationNs { $0 += 1 }
-        }
-        if overlapCPUCount > 0 {
-            issues.append(
-                TraceDataQualityIssue(
-                    category: .invalidValue,
-                    scope: "sched_slice.overlap",
-                    count: Int64(overlapCPUCount),
-                    message: "Raw scheduled time exceeded the selected range"
+                    ],
+                    // Same query shape and limit the deterministic analysis uses,
+                    // so the shared reduction below sees the identical interval set
+                    // and the App and CLI cannot disagree (DESIGN §4.3 invariant 3).
+                    threadStates: [
+                        ThreadStateQuery(
+                            range: request.range,
+                            limit: request.maximumStateIntervals,
+                            deadline: deadline
+                        )
+                    ],
+                    slices: [
+                        TraceSliceQuery(
+                            range: request.range,
+                            minimumDurationNs: request.minimumLongSliceDurationNs,
+                            limit: request.maximumSlices,
+                            deadline: deadline
+                        )
+                    ]
                 )
             )
-        }
-        if cpuPage.truncated {
-            issues.append(
-                TraceDataQualityIssue(
-                    category: .probeTruncated,
-                    scope: "viewer.range.cpuUtilization",
-                    message: "CPU utilization reached its independent slice budget"
+            let cpuPage = pages.cpuSlices[0]
+            let statePage = pages.threadStates[0]
+            let namedPage = pages.slices[0]
+            try Self.check(deadline)
+            var cpu: [Int64: (raw: Int64, count: Int)] = [:]
+            var threads: [ThreadKey: ThreadAccumulator] = [:]
+            for (index, slice) in cpuPage.items.enumerated() {
+                if index.isMultiple(of: 256) { try Self.check(deadline) }
+                let overlap = slice.range.clippedOverlapNs(with: request.range)
+                if let existingIndex = cpu.index(forKey: slice.cpu) {
+                    var currentCPU = cpu.values[existingIndex]
+                    currentCPU.raw = Self.saturatedAdd(currentCPU.raw, overlap)
+                    currentCPU.count = Self.saturatedIncrement(currentCPU.count)
+                    cpu.values[existingIndex] = currentCPU
+                } else {
+                    cpu[slice.cpu] = (Self.saturatedAdd(0, overlap), 1)
+                }
+                if let key = slice.threadKey {
+                    var value = threads.removeValue(forKey: key) ?? ThreadAccumulator()
+                    value.tid = value.tid ?? slice.tid
+                    value.pid = value.pid ?? slice.pid
+                    value.name = value.name ?? slice.threadName
+                    value.occupiedNs = Self.saturatedAdd(value.occupiedNs, overlap)
+                    value.count = Self.saturatedIncrement(value.count)
+                    var perCPU = value.perCPU[slice.cpu] ?? (0, 0)
+                    perCPU.occupiedNs = Self.saturatedAdd(perCPU.occupiedNs, overlap)
+                    perCPU.count = Self.saturatedIncrement(perCPU.count)
+                    value.perCPU[slice.cpu] = perCPU
+                    threads[key] = value
+                }
+            }
+            let cpuRows = cpu.map {
+                let raw = max(0, $0.value.raw)
+                let occupied = min(request.range.durationNs, raw)
+                return TraceCPUUtilization(
+                    cpu: $0.key,
+                    rawRunningNs: raw,
+                    occupiedNs: occupied,
+                    sliceCount: $0.value.count,
+                    utilization: Double(occupied) / Double(request.range.durationNs)
                 )
-            )
-        }
-        if cpuPage.truncated {
-            issues.append(
-                TraceDataQualityIssue(
-                    category: .probeTruncated,
-                    scope: "viewer.range.topThreads",
-                    message: "Top threads reached their independent slice budget"
+            }.sorted { $0.cpu < $1.cpu }
+            let topRows = threads.map {
+                TraceTopThread(
+                    threadKey: $0.key,
+                    tid: $0.value.tid,
+                    pid: $0.value.pid,
+                    name: $0.value.name,
+                    occupiedNs: $0.value.occupiedNs,
+                    shareOfOneCPU: Double($0.value.occupiedNs)
+                        / Double(request.range.durationNs),
+                    sliceCount: $0.value.count,
+                    cpuBreakdown: $0.value.perCPU
+                        .map {
+                            TraceThreadCPUShare(
+                                cpu: $0.key, occupiedNs: $0.value.occupiedNs,
+                                sliceCount: $0.value.count
+                            )
+                        }
+                        .sorted { $0.cpu < $1.cpu }
                 )
-            )
-        }
-        if namedPage.truncated || namedPage.items.count > request.longSliceLimit {
-            issues.append(
-                TraceDataQualityIssue(
-                    category: .probeTruncated,
-                    scope: "viewer.range.longSlices",
-                    message: "Long slices reached their independent candidate budget"
+            }.sorted {
+                if $0.occupiedNs != $1.occupiedNs { return $0.occupiedNs > $1.occupiedNs }
+                return $0.threadKey.itid < $1.threadKey.itid
+            }
+            let longRows = Self.topLongSlices(namedPage.items, limit: request.longSliceLimit).map {
+                TraceLongSlice(
+                    key: $0.key,
+                    range: $0.range,
+                    name: $0.name,
+                    category: $0.category,
+                    processKey: $0.processKey,
+                    threadKey: $0.threadKey,
+                    pid: $0.pid,
+                    tid: $0.tid,
+                    processName: $0.processName,
+                    threadName: $0.threadName
                 )
+            }
+            let stateRows = try TraceDeterministicAnalysisEngine.stateDistribution(
+                statePage.items, request.range, deadline
             )
-        }
-        if statePage.truncated {
-            issues.append(
-                TraceDataQualityIssue(
-                    category: .probeTruncated,
-                    scope: "viewer.range.threadStateDistribution",
-                    message:
-                        "Thread state distribution reached its independent interval budget"
+            let sliceAggregates = try Self.sliceNameAggregates(
+                namedPage.items, request.range, deadline
+            )
+            try Self.check(deadline)
+            var issues =
+                cpuPage.dataQuality.issues
+                + namedPage.dataQuality.issues
+                + statePage.dataQuality.issues
+            let overlapCPUCount = cpuRows.reduce(into: 0) {
+                if $1.rawRunningNs > request.range.durationNs { $0 += 1 }
+            }
+            if overlapCPUCount > 0 {
+                issues.append(
+                    TraceDataQualityIssue(
+                        category: .invalidValue,
+                        scope: "sched_slice.overlap",
+                        count: Int64(overlapCPUCount),
+                        message: "Raw scheduled time exceeded the selected range"
+                    )
                 )
-            )
-        }
-        if namedPage.truncated {
-            issues.append(
-                TraceDataQualityIssue(
-                    category: .probeTruncated,
-                    scope: "viewer.range.sliceNameAggregates",
-                    message:
-                        "Slice totals are a lower bound: the slice page reached its budget"
+            }
+            if cpuPage.truncated {
+                issues.append(
+                    TraceDataQualityIssue(
+                        category: .probeTruncated,
+                        scope: "viewer.range.cpuUtilization",
+                        message: "CPU utilization reached its independent slice budget"
+                    )
                 )
+            }
+            if cpuPage.truncated {
+                issues.append(
+                    TraceDataQualityIssue(
+                        category: .probeTruncated,
+                        scope: "viewer.range.topThreads",
+                        message: "Top threads reached their independent slice budget"
+                    )
+                )
+            }
+            if namedPage.truncated || namedPage.items.count > request.longSliceLimit {
+                issues.append(
+                    TraceDataQualityIssue(
+                        category: .probeTruncated,
+                        scope: "viewer.range.longSlices",
+                        message: "Long slices reached their independent candidate budget"
+                    )
+                )
+            }
+            if statePage.truncated {
+                issues.append(
+                    TraceDataQualityIssue(
+                        category: .probeTruncated,
+                        scope: "viewer.range.threadStateDistribution",
+                        message:
+                            "Thread state distribution reached its independent interval budget"
+                    )
+                )
+            }
+            if namedPage.truncated {
+                issues.append(
+                    TraceDataQualityIssue(
+                        category: .probeTruncated,
+                        scope: "viewer.range.sliceNameAggregates",
+                        message:
+                            "Slice totals are a lower bound: the slice page reached its budget"
+                    )
+                )
+            }
+            let longTruncated =
+                namedPage.truncated
+                || namedPage.items.count > request.longSliceLimit
+            return TraceRangeAnalysis(
+                range: request.range,
+                cpuUtilization: cpuRows,
+                topThreads: Array(topRows.prefix(request.topThreadLimit)),
+                longSlices: longRows,
+                threadStateDistribution: stateRows,
+                sliceNameAggregates: sliceAggregates,
+                cpuUtilizationTruncated: cpuPage.truncated,
+                topThreadsTruncated: cpuPage.truncated
+                    || topRows.count > request.topThreadLimit,
+                longSlicesTruncated: longTruncated,
+                threadStateDistributionTruncated: statePage.truncated,
+                // The aggregate reduces the same page the long-slice list uses, so
+                // a truncated page means the totals are a lower bound.
+                sliceNameAggregatesTruncated: namedPage.truncated,
+                truncated: cpuPage.truncated || longTruncated || statePage.truncated,
+                dataQuality: TraceDataQuality(issues: issues)
             )
-        }
-        let longTruncated = namedPage.truncated
-            || namedPage.items.count > request.longSliceLimit
-        return TraceRangeAnalysis(
-            range: request.range,
-            cpuUtilization: cpuRows,
-            topThreads: Array(topRows.prefix(request.topThreadLimit)),
-            longSlices: longRows,
-            threadStateDistribution: stateRows,
-            sliceNameAggregates: sliceAggregates,
-            cpuUtilizationTruncated: cpuPage.truncated,
-            topThreadsTruncated: cpuPage.truncated
-                || topRows.count > request.topThreadLimit,
-            longSlicesTruncated: longTruncated,
-            threadStateDistributionTruncated: statePage.truncated,
-            // The aggregate reduces the same page the long-slice list uses, so
-            // a truncated page means the totals are a lower bound.
-            sliceNameAggregatesTruncated: namedPage.truncated,
-            truncated: cpuPage.truncated || longTruncated || statePage.truncated,
-            dataQuality: TraceDataQuality(issues: issues)
-        )
         } catch {
             if Task.isCancelled || error is CancellationError {
                 throw ArkTraceError(

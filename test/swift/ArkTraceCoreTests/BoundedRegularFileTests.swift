@@ -16,14 +16,15 @@ final class BoundedRegularFileTests: XCTestCase {
         let replacement = Data("foreign bytes".utf8)
         try original.write(to: file)
 
-        XCTAssertThrowsError(try ArkTraceBoundedRegularFile.read(
-            at: file,
-            maximumByteCount: 1_024,
-            afterOpen: {
-                try FileManager.default.moveItem(at: file, to: displaced)
-                try replacement.write(to: file)
-            }
-        ))
+        XCTAssertThrowsError(
+            try ArkTraceBoundedRegularFile.read(
+                at: file,
+                maximumByteCount: 1_024,
+                afterOpen: {
+                    try FileManager.default.moveItem(at: file, to: displaced)
+                    try replacement.write(to: file)
+                }
+            ))
         XCTAssertEqual(try Data(contentsOf: displaced), original)
         XCTAssertEqual(try Data(contentsOf: file), replacement)
     }
@@ -36,22 +37,23 @@ final class BoundedRegularFileTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         try Data("small".utf8).write(to: file)
 
-        XCTAssertThrowsError(try ArkTraceBoundedRegularFile.read(
-            at: file,
-            maximumByteCount: 1_024,
-            afterOpen: {
-                let descriptor = file.path.withCString {
-                    Darwin.open($0, O_WRONLY | O_APPEND | O_CLOEXEC | O_NOFOLLOW)
+        XCTAssertThrowsError(
+            try ArkTraceBoundedRegularFile.read(
+                at: file,
+                maximumByteCount: 1_024,
+                afterOpen: {
+                    let descriptor = file.path.withCString {
+                        Darwin.open($0, O_WRONLY | O_APPEND | O_CLOEXEC | O_NOFOLLOW)
+                    }
+                    XCTAssertGreaterThanOrEqual(descriptor, 0)
+                    defer { if descriptor >= 0 { _ = Darwin.close(descriptor) } }
+                    let extra = [UInt8](repeating: 0x41, count: 32)
+                    let written = extra.withUnsafeBytes {
+                        Darwin.write(descriptor, $0.baseAddress, $0.count)
+                    }
+                    XCTAssertEqual(written, extra.count)
                 }
-                XCTAssertGreaterThanOrEqual(descriptor, 0)
-                defer { if descriptor >= 0 { _ = Darwin.close(descriptor) } }
-                let extra = [UInt8](repeating: 0x41, count: 32)
-                let written = extra.withUnsafeBytes {
-                    Darwin.write(descriptor, $0.baseAddress, $0.count)
-                }
-                XCTAssertEqual(written, extra.count)
-            }
-        ))
+            ))
     }
 
     func testDescriptorSnapshotRejectsFinalSymlink() throws {
@@ -63,9 +65,10 @@ final class BoundedRegularFileTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         try Data("bytes".utf8).write(to: target)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
-        XCTAssertThrowsError(try ArkTraceBoundedRegularFile.read(
-            at: link, maximumByteCount: 1_024
-        ))
+        XCTAssertThrowsError(
+            try ArkTraceBoundedRegularFile.read(
+                at: link, maximumByteCount: 1_024
+            ))
     }
 
     func testMaximumIntLimitDoesNotOverflowBeforeReading() throws {
