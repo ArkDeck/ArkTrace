@@ -14,22 +14,28 @@ name: CI
 # Structure:
 #   plan       - cheap Linux job; maps the diff to lanes via hack/ci_plan.sh
 #                (fail closed: unknown paths, planner/workflow changes, or an
-#                unresolvable base select every lane) and runs the planner's
-#                own unit tests so the gate cannot rot silently.
-#   swiftpm    - build (warnings are failures) + full test suite + API baseline
-#                + skip audit.
-#   app        - unsigned Xcode app build + bundle document-type checks; only
-#                where the pinned parser bytes exist, and any parser found on
-#                the runner is re-verified against the manifest SHA first.
-#   contracts  - offline release gates (licenses, TraceStreamer lock, ArkDeck
-#                and API contracts, palette measurements, phase6 evidence,
-#                distribution and planner tests).
+#                unresolvable base select every lane), runs the planner's own
+#                unit tests, and runs static architecture lint unconditionally.
+#   macos-lanes - single xcode-27 runner that executes only the planned fast
+#                macOS lanes (`contracts`, `app`, `swiftpm`) sequentially so
+#                runs never burst multiple concurrent macOS arm64 runner
+#                requests or depend on the congested `macos-26` pool:
+#                  * contracts - offline release gates (licenses, TraceStreamer
+#                    lock, ArkDeck and API contracts, palette measurements,
+#                    phase6 evidence, distribution and planner tests).
+#                  * app - unsigned Xcode app build + bundle document-type
+#                    checks (when the pinned parser bytes exist) and native
+#                    focus/keyboard regressions.
+#                  * swiftpm - build (warnings are failures) + full test suite
+#                    + API baseline + skip audit.
 #   ci-required- the single stable check for branch protection. It fails when
 #                any planned lane failed or was skipped, so skipped jobs can
 #                never drift past protection.
-#   benchmark-slow - nightly/manual only; restores or downloads the approved
-#                parser asset, fetches the locked medium fixture, and fails
-#                closed on any identity drift. Never a merge gate.
+#   benchmark-slow - nightly/manual only; runs after ci-required so it never
+#                competes with the fast lanes for a macOS arm64 runner. Restores
+#                or downloads the approved parser asset, fetches the locked
+#                medium fixture, and fails closed on any identity drift. Never
+#                a merge gate.
 #   scheduled-failure-alert - scheduled runs only. Opens or updates one
 #                tracking issue when a lane fails, and closes it after a
 #                later scheduled run is green. Never a merge gate.
@@ -58,7 +64,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   PINNED_DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
@@ -81,6 +87,9 @@ jobs:
 
       - name: Planner self-test
         run: sh hack/test_ci_plan.sh
+
+      - name: Architecture and repository lint
+        run: python3 hack/verify_architecture_lint.py
 
       - name: Compute changed paths and lanes
         id: plan
@@ -129,18 +138,64 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  swiftpm:
-    name: SwiftPM build, test and skip audit
+  # Runs all planned fast macOS lanes on a single xcode-27 runner.
+  # GitHub-hosted macOS arm64 runners have strict concurrency and capacity
+  # ceilings; bursting separate swiftpm, app, contracts, and benchmark jobs in
+  # parallel repeatedly triggered 15-minute runner acquisition abandonments
+  # (especially on the general-purpose macos-26 pool). Consolidating the fast
+  # lanes into one runner keeps peak macOS demand at 1 while preserving
+  # per-lane planning, independent diagnostics, and fail-closed verification.
+  macos-lanes:
+    name: macOS verification lanes
     needs: plan
-    if: needs.plan.outputs.lane_swiftpm == 'true'
+    if: >-
+      needs.plan.outputs.lane_swiftpm == 'true' ||
+      needs.plan.outputs.lane_app == 'true' ||
+      needs.plan.outputs.lane_contracts == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
+    outputs:
+      contracts_result: ${{ steps.record_lanes.outputs.contracts_result }}
+      app_result: ${{ steps.record_lanes.outputs.app_result }}
+      swiftpm_result: ${{ steps.record_lanes.outputs.swiftpm_result }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: true
 
+      # Offline release gates run first while the repository checkout is
+      # completely clean. They need no parser binary and no external inputs.
+      - name: Offline release gates
+        id: contracts_gate
+        if: >-
+          steps.checkout.outcome == 'success' &&
+          needs.plan.outputs.lane_contracts == 'true'
+        continue-on-error: true
+        run: |
+          hack/verify_licenses.sh
+          hack/test_license_verifier.sh
+          hack/verify_trace_streamer_lock.sh
+          python3 hack/verify_arkdeck_contract.py --check
+          hack/verify_palette.py --report
+          python3 hack/test_palette_verifier.py
+          hack/test_phase6.sh
+          hack/test_phase3_distribution_contract.sh
+          sh hack/test_ci_plan.sh
+          python3 hack/test_run_swiftpm.py
+          python3 hack/test_run_xcodebuild.py
+          python3 hack/verify_migration_contracts.py
+          python3 hack/test_migration_contracts.py
+          sh hack/test_scheduled_ci_alert.sh
+
       - name: Pin Xcode 27.0 (fail closed)
+        id: pin_xcode
+        if: >-
+          always() && !cancelled() &&
+          steps.checkout.outcome == 'success' &&
+          (needs.plan.outputs.lane_app == 'true' ||
+           needs.plan.outputs.lane_swiftpm == 'true')
+        continue-on-error: true
         run: |
           if [ ! -d "$PINNED_DEVELOPER_DIR" ]; then
             echo "::error::pinned toolchain $PINNED_DEVELOPER_DIR is absent on this runner; refusing to substitute another Xcode"
@@ -151,6 +206,9 @@ jobs:
 
       - name: Record toolchain
         id: toolchain
+        if: >-
+          always() && !cancelled() &&
+          steps.pin_xcode.outcome == 'success'
         run: |
           {
             echo '### Toolchain'
@@ -163,134 +221,7 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
           echo "xcode=27.0" >> "$GITHUB_OUTPUT"
 
-      # The cache owns a stable source mirror as well as build/dependency/module
-      # state. Restoring only `.build` under an ephemeral checkout path causes
-      # llbuild to see a different package identity on every runner/worktree.
-      # Only protected main saves; pull requests can restore but never poison.
-      #
-      # The pinned TraceStreamer binary is deliberately NOT part of any cache
-      # path: it is gitignored, absent on hosted runners, and a restored copy
-      # would have to re-pass the manifest hash and provenance checks anyway.
-      - name: Restore SwiftPM build cache
-        id: spm-cache
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ${{ runner.temp }}/arktrace-swiftpm/workspace
-            !${{ runner.temp }}/arktrace-swiftpm/workspace/third_party/trace-streamer/macx/trace_streamer
-            ${{ runner.temp }}/arktrace-swiftpm/build
-            ${{ runner.temp }}/arktrace-swiftpm/dependencies
-            ${{ runner.temp }}/arktrace-swiftpm/ModuleCache
-            ${{ runner.temp }}/arktrace-swiftpm/source-state
-          key: spm-v2-${{ runner.os }}-${{ runner.arch }}-xcode27.0-${{ hashFiles('Package.swift', 'sources/**', 'test/swift/**', 'hack/run-swiftpm.sh') }}-${{ github.sha }}
-          restore-keys: |
-            spm-v2-${{ runner.os }}-${{ runner.arch }}-xcode27.0-${{ hashFiles('Package.swift', 'sources/**', 'test/swift/**', 'hack/run-swiftpm.sh') }}-
-            spm-v2-${{ runner.os }}-${{ runner.arch }}-xcode27.0-
-
-      # The package builds warning-free today and that is worth holding. If a
-      # newer SDK introduces an unavoidable warning, relax this step rather
-      # than letting the invariant rot silently.
-      - name: Build (warnings are failures)
-        env:
-          ARKTRACE_SWIFTPM_CACHE_ROOT: ${{ runner.temp }}/arktrace-swiftpm
-        run: |
-          set -o pipefail
-          sh hack/run-swiftpm.sh build 2>&1 | tee build.log
-          if grep -q 'warning:' build.log; then
-            echo '::error::swift build emitted warnings'
-            grep 'warning:' build.log
-            exit 1
-          fi
-
-      # Seven tests load the pinned parser bytes directly and fail rather than
-      # skip when it is absent: the five AppDistribution resolver tests copy
-      # the real binary into a synthetic bundle, and two CLI tests run real
-      # fixtures end to end. They are named individually so the rest of their
-      # classes still runs -- AppDistributionTests also holds the Info.plist
-      # and document-type checks, which are among the most valuable here.
-      - name: Test
-        env:
-          ARKTRACE_SWIFTPM_CACHE_ROOT: ${{ runner.temp }}/arktrace-swiftpm
-        run: |
-          set -o pipefail
-          sh hack/run-swiftpm.sh test \
-            --skip 'ArkTraceAppSupportTests\.AppDistributionTests/testBundled' \
-            --skip 'ArkTraceCLITests\.ProductionCommandExecutorTests/testCLITimeoutDrainsCacheRollbackBeforeReturning' \
-            --skip 'ArkTraceCLITests\.ProductionCommandExecutorTests/testRealFixtureRunsAllEightCommandsInHumanAndMachineModes' \
-            2>&1 | tee test.log
-
-      # Compiles the out-of-package consumer that pins the promised public
-      # API; a tightened access level that would break the app fails here.
-      - name: API baseline (out-of-package consumer)
-        run: sh hack/test_api_baseline.sh
-
-      # Skips are expected here only because the pinned parser is absent. A
-      # skip from any other target means a test started opting out for a
-      # reason this environment does not explain, which must not pass quietly.
-      - name: Reject unexpected skips
-        run: |
-          skipped=$(grep -c "' skipped (" test.log || true)
-          unexpected=$(grep "' skipped (" test.log \
-            | grep -v 'ArkTraceIntegrationTests\.' \
-            | grep -v 'ArkTraceParserTests\.' || true)
-          {
-            echo '### Tests'
-            echo "Excluded by --skip (need the pinned parser bytes): 7"
-            echo "XCTSkip at runtime (parser/fixture guards and opt-in gates): ${skipped:-0}"
-            echo
-            echo 'Both groups require the locally built TraceStreamer binary.'
-            echo 'Run the phase scripts on a machine that has it before release.'
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ -n "$unexpected" ]; then
-            echo '::error::a test outside the parser-dependent targets skipped'
-            printf '%s\n' "$unexpected"
-            exit 1
-          fi
-
-      - name: Save SwiftPM build cache (protected main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ${{ runner.temp }}/arktrace-swiftpm/workspace
-            !${{ runner.temp }}/arktrace-swiftpm/workspace/third_party/trace-streamer/macx/trace_streamer
-            ${{ runner.temp }}/arktrace-swiftpm/build
-            ${{ runner.temp }}/arktrace-swiftpm/dependencies
-            ${{ runner.temp }}/arktrace-swiftpm/ModuleCache
-            ${{ runner.temp }}/arktrace-swiftpm/source-state
-          key: spm-v2-${{ runner.os }}-${{ runner.arch }}-xcode27.0-${{ hashFiles('Package.swift', 'sources/**', 'test/swift/**', 'hack/run-swiftpm.sh') }}-${{ github.sha }}
-
-      - name: Upload logs
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: swiftpm-logs
-          path: |
-            build.log
-            test.log
-          if-no-files-found: ignore
-          retention-days: 7
-
-  app:
-    name: App build and bundle checks
-    needs: plan
-    if: needs.plan.outputs.lane_app == 'true'
-    runs-on: xcode-27
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          lfs: true
-
-      - name: Pin Xcode 27.0 (fail closed)
-        run: |
-          if [ ! -d "$PINNED_DEVELOPER_DIR" ]; then
-            echo "::error::pinned toolchain $PINNED_DEVELOPER_DIR is absent on this runner; refusing to substitute another Xcode"
-            exit 1
-          fi
-          echo "DEVELOPER_DIR=$PINNED_DEVELOPER_DIR" >> "$GITHUB_ENV"
+      # --- App lane ---
 
       # Never trust a parser binary that appears on the runner (self-hosted
       # leftovers, restored artifacts): re-verify its bytes against the pinned
@@ -299,6 +230,11 @@ jobs:
       # refuses to build a bundle from drifted bytes at all.
       - name: Verify any present parser against the pinned manifest
         id: parser
+        if: >-
+          always() && !cancelled() &&
+          needs.plan.outputs.lane_app == 'true' &&
+          steps.pin_xcode.outcome == 'success'
+        continue-on-error: true
         run: |
           parser=third_party/trace-streamer/macx/trace_streamer
           manifest=third_party/trace-streamer/macx/manifest.json
@@ -319,6 +255,10 @@ jobs:
       # while the assembled app (and therefore its parser) is excluded. The
       # ignored parser is also excluded from source-mirror archives.
       - name: Restore Xcode object cache
+        if: >-
+          always() && !cancelled() &&
+          needs.plan.outputs.lane_app == 'true' &&
+          steps.pin_xcode.outcome == 'success'
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -351,25 +291,46 @@ jobs:
       # source-level half of the document-type contract is always checked.
       - name: Build app target (unsigned)
         id: app_build
-        if: steps.parser.outputs.present == 'true'
+        if: >-
+          always() && !cancelled() &&
+          needs.plan.outputs.lane_app == 'true' &&
+          steps.parser.outcome == 'success' &&
+          steps.parser.outputs.present == 'true'
+        continue-on-error: true
         env:
           ARKTRACE_XCODE_CACHE_ROOT: ${{ runner.temp }}/arktrace-xcode
           ARKTRACE_XCODE_OUTPUT_ROOT: ${{ runner.temp }}/sym
         run: |
           set -o pipefail
-          sh hack/run-xcodebuild.sh 2>&1 | tee xcodebuild.log
+          mkdir -p "$RUNNER_TEMP/ci-logs"
+          sh hack/run-xcodebuild.sh 2>&1 | tee "$RUNNER_TEMP/ci-logs/xcodebuild.log"
 
       - name: Verify app document types
-        if: steps.app_build.outcome == 'success'
+        id: app_doc_types
+        if: >-
+          always() && !cancelled() &&
+          needs.plan.outputs.lane_app == 'true' &&
+          steps.app_build.outcome == 'success'
+        continue-on-error: true
         run: hack/verify_app_document_types.sh "$RUNNER_TEMP/sym/Debug/ArkTrace.app"
 
       - name: Native button focus and keyboard regressions
+        id: app_focus_button
+        if: >-
+          always() && !cancelled() &&
+          needs.plan.outputs.lane_app == 'true' &&
+          steps.parser.outcome == 'success'
+        continue-on-error: true
         env:
           ARKTRACE_XCODE_CACHE_ROOT: ${{ runner.temp }}/arktrace-xcode
         run: python3 hack/test_native_focus_button.py
 
       - name: Note skipped app checks
-        if: steps.parser.outputs.present != 'true'
+        if: >-
+          always() && !cancelled() &&
+          needs.plan.outputs.lane_app == 'true' &&
+          steps.parser.outcome == 'success' &&
+          steps.parser.outputs.present != 'true'
         run: |
           {
             echo '### App bundle checks'
@@ -380,7 +341,13 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save Xcode object cache (protected main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.app_build.outcome == 'success'
+        if: >-
+          always() && !cancelled() &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          steps.app_build.outcome == 'success' &&
+          steps.app_doc_types.outcome == 'success' &&
+          steps.app_focus_button.outcome == 'success'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -397,43 +364,259 @@ jobs:
             !${{ runner.temp }}/sym/Debug/ArkTrace.app
           key: xcobj-v2-${{ runner.os }}-${{ runner.arch }}-xcode27.0-${{ hashFiles('Package.swift', 'sources/**', 'apple/Apps/**', 'apple/ArkTrace.xcodeproj/**', 'apple/Config/**', 'hack/run-xcodebuild.sh') }}-${{ github.sha }}
 
+      # --- SwiftPM lane ---
+
+      # The cache owns a stable source mirror as well as build/dependency/module
+      # state. Restoring only `.build` under an ephemeral checkout path causes
+      # llbuild to see a different package identity on every runner/worktree.
+      # Only protected main saves; pull requests can restore but never poison.
+      #
+      # The pinned TraceStreamer binary is deliberately NOT part of any cache
+      # path: it is gitignored, absent on hosted runners, and a restored copy
+      # would have to re-pass the manifest hash and provenance checks anyway.
+      - name: Restore SwiftPM build cache
+        id: spm-cache
+        if: >-
+          always() && !cancelled() &&
+          needs.plan.outputs.lane_swiftpm == 'true' &&
+          steps.pin_xcode.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/arktrace-swiftpm/workspace
+            !${{ runner.temp }}/arktrace-swiftpm/workspace/third_party/trace-streamer/macx/trace_streamer
+            ${{ runner.temp }}/arktrace-swiftpm/build
+            ${{ runner.temp }}/arktrace-swiftpm/dependencies
+            ${{ runner.temp }}/arktrace-swiftpm/ModuleCache
+            ${{ runner.temp }}/arktrace-swiftpm/source-state
+          key: spm-v2-${{ runner.os }}-${{ runner.arch }}-xcode27.0-${{ hashFiles('Package.swift', 'sources/**', 'test/swift/**', 'hack/run-swiftpm.sh') }}-${{ github.sha }}
+          restore-keys: |
+            spm-v2-${{ runner.os }}-${{ runner.arch }}-xcode27.0-${{ hashFiles('Package.swift', 'sources/**', 'test/swift/**', 'hack/run-swiftpm.sh') }}-
+            spm-v2-${{ runner.os }}-${{ runner.arch }}-xcode27.0-
+
+      # The package builds warning-free today and that is worth holding. If a
+      # newer SDK introduces an unavoidable warning, relax this step rather
+      # than letting the invariant rot silently.
+      - name: Build (warnings are failures)
+        id: spm_build
+        if: >-
+          always() && !cancelled() &&
+          needs.plan.outputs.lane_swiftpm == 'true' &&
+          steps.pin_xcode.outcome == 'success'
+        continue-on-error: true
+        env:
+          ARKTRACE_SWIFTPM_CACHE_ROOT: ${{ runner.temp }}/arktrace-swiftpm
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/ci-logs"
+          sh hack/run-swiftpm.sh build 2>&1 | tee "$RUNNER_TEMP/ci-logs/build.log"
+          if grep -q 'warning:' "$RUNNER_TEMP/ci-logs/build.log"; then
+            echo '::error::swift build emitted warnings'
+            grep 'warning:' "$RUNNER_TEMP/ci-logs/build.log"
+            exit 1
+          fi
+
+      # Seven tests load the pinned parser bytes directly and fail rather than
+      # skip when it is absent: the five AppDistribution resolver tests copy
+      # the real binary into a synthetic bundle, and two CLI tests run real
+      # fixtures end to end. They are named individually so the rest of their
+      # classes still runs -- AppDistributionTests also holds the Info.plist
+      # and document-type checks, which are among the most valuable here.
+      - name: Test
+        id: spm_test
+        if: >-
+          always() && !cancelled() &&
+          needs.plan.outputs.lane_swiftpm == 'true' &&
+          steps.spm_build.outcome == 'success'
+        continue-on-error: true
+        env:
+          ARKTRACE_SWIFTPM_CACHE_ROOT: ${{ runner.temp }}/arktrace-swiftpm
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/ci-logs"
+          sh hack/run-swiftpm.sh test \
+            --skip 'ArkTraceAppSupportTests\.AppDistributionTests/testBundled' \
+            --skip 'ArkTraceCLITests\.ProductionCommandExecutorTests/testCLITimeoutDrainsCacheRollbackBeforeReturning' \
+            --skip 'ArkTraceCLITests\.ProductionCommandExecutorTests/testRealFixtureRunsAllEightCommandsInHumanAndMachineModes' \
+            2>&1 | tee "$RUNNER_TEMP/ci-logs/test.log"
+
+      # Compiles the out-of-package consumer that pins the promised public
+      # API; a tightened access level that would break the app fails here.
+      - name: API baseline (out-of-package consumer)
+        id: spm_api_baseline
+        if: >-
+          always() && !cancelled() &&
+          needs.plan.outputs.lane_swiftpm == 'true' &&
+          steps.spm_build.outcome == 'success'
+        continue-on-error: true
+        run: sh hack/test_api_baseline.sh
+
+      # Skips are expected here only because the pinned parser is absent. A
+      # skip from any other target means a test started opting out for a
+      # reason this environment does not explain, which must not pass quietly.
+      - name: Reject unexpected skips
+        id: spm_skip_audit
+        if: >-
+          always() && !cancelled() &&
+          needs.plan.outputs.lane_swiftpm == 'true' &&
+          steps.spm_test.outcome == 'success'
+        continue-on-error: true
+        run: |
+          test_log="$RUNNER_TEMP/ci-logs/test.log"
+          skipped=$(grep -c "' skipped (" "$test_log" || true)
+          unexpected=$(grep "' skipped (" "$test_log" \
+            | grep -v 'ArkTraceIntegrationTests\.' \
+            | grep -v 'ArkTraceParserTests\.' || true)
+          {
+            echo '### Tests'
+            echo "Excluded by --skip (need the pinned parser bytes): 7"
+            echo "XCTSkip at runtime (parser/fixture guards and opt-in gates): ${skipped:-0}"
+            echo
+            echo 'Both groups require the locally built TraceStreamer binary.'
+            echo 'Run the phase scripts on a machine that has it before release.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$unexpected" ]; then
+            echo '::error::a test outside the parser-dependent targets skipped'
+            printf '%s\n' "$unexpected"
+            exit 1
+          fi
+
+      - name: Save SwiftPM build cache (protected main only)
+        if: >-
+          always() && !cancelled() &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          steps.spm_build.outcome == 'success' &&
+          steps.spm_test.outcome == 'success' &&
+          steps.spm_api_baseline.outcome == 'success' &&
+          steps.spm_skip_audit.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/arktrace-swiftpm/workspace
+            !${{ runner.temp }}/arktrace-swiftpm/workspace/third_party/trace-streamer/macx/trace_streamer
+            ${{ runner.temp }}/arktrace-swiftpm/build
+            ${{ runner.temp }}/arktrace-swiftpm/dependencies
+            ${{ runner.temp }}/arktrace-swiftpm/ModuleCache
+            ${{ runner.temp }}/arktrace-swiftpm/source-state
+          key: spm-v2-${{ runner.os }}-${{ runner.arch }}-xcode27.0-${{ hashFiles('Package.swift', 'sources/**', 'test/swift/**', 'hack/run-swiftpm.sh') }}-${{ github.sha }}
+
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: app-logs
-          path: xcodebuild.log
+          name: macos-lanes-logs
+          path: |
+            ${{ runner.temp }}/ci-logs/build.log
+            ${{ runner.temp }}/ci-logs/test.log
+            ${{ runner.temp }}/ci-logs/xcodebuild.log
           if-no-files-found: ignore
           retention-days: 7
 
-  contracts:
-    name: Offline release gates
-    needs: plan
-    if: needs.plan.outputs.lane_contracts == 'true'
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          lfs: true
-
-      # These need no parser binary and no external inputs.
-      - name: Offline release gates
+      - name: Record lane outcomes
+        id: record_lanes
+        if: always()
+        env:
+          LANE_CONTRACTS: ${{ needs.plan.outputs.lane_contracts }}
+          LANE_APP: ${{ needs.plan.outputs.lane_app }}
+          LANE_SWIFTPM: ${{ needs.plan.outputs.lane_swiftpm }}
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+          CONTRACTS_OUTCOME: ${{ steps.contracts_gate.outcome }}
+          PIN_XCODE_OUTCOME: ${{ steps.pin_xcode.outcome }}
+          PARSER_OUTCOME: ${{ steps.parser.outcome }}
+          PARSER_PRESENT: ${{ steps.parser.outputs.present }}
+          APP_BUILD_OUTCOME: ${{ steps.app_build.outcome }}
+          APP_DOC_TYPES_OUTCOME: ${{ steps.app_doc_types.outcome }}
+          APP_FOCUS_OUTCOME: ${{ steps.app_focus_button.outcome }}
+          SPM_BUILD_OUTCOME: ${{ steps.spm_build.outcome }}
+          SPM_TEST_OUTCOME: ${{ steps.spm_test.outcome }}
+          SPM_API_OUTCOME: ${{ steps.spm_api_baseline.outcome }}
+          SPM_SKIP_AUDIT_OUTCOME: ${{ steps.spm_skip_audit.outcome }}
         run: |
-          hack/verify_licenses.sh
-          hack/test_license_verifier.sh
-          hack/verify_trace_streamer_lock.sh
-          python3 hack/verify_arkdeck_contract.py --check
-          hack/verify_palette.py --report
-          python3 hack/test_palette_verifier.py
-          hack/test_phase6.sh
-          hack/test_phase3_distribution_contract.sh
-          sh hack/test_ci_plan.sh
-          python3 hack/test_run_swiftpm.py
-          python3 hack/test_run_xcodebuild.py
-          python3 hack/verify_migration_contracts.py
-          python3 hack/test_migration_contracts.py
-          sh hack/test_scheduled_ci_alert.sh
+          set -eu
+          if [ "$LANE_CONTRACTS" != "true" ]; then
+            contracts_result=skipped
+          elif [ "$CHECKOUT_OUTCOME" = "success" ] && [ "$CONTRACTS_OUTCOME" = "success" ]; then
+            contracts_result=success
+          else
+            contracts_result=failure
+          fi
+
+          if [ "$LANE_APP" != "true" ]; then
+            app_result=skipped
+          elif [ "$CHECKOUT_OUTCOME" != "success" ] \
+            || [ "$PIN_XCODE_OUTCOME" != "success" ] \
+            || [ "$PARSER_OUTCOME" != "success" ]; then
+            app_result=failure
+          elif [ "$PARSER_PRESENT" = "true" ]; then
+            if [ "$APP_BUILD_OUTCOME" = "success" ] \
+              && [ "$APP_DOC_TYPES_OUTCOME" = "success" ] \
+              && [ "$APP_FOCUS_OUTCOME" = "success" ]; then
+              app_result=success
+            else
+              app_result=failure
+            fi
+          elif [ "$APP_FOCUS_OUTCOME" = "success" ]; then
+            app_result=success
+          else
+            app_result=failure
+          fi
+
+          if [ "$LANE_SWIFTPM" != "true" ]; then
+            swiftpm_result=skipped
+          elif [ "$CHECKOUT_OUTCOME" = "success" ] \
+            && [ "$PIN_XCODE_OUTCOME" = "success" ] \
+            && [ "$SPM_BUILD_OUTCOME" = "success" ] \
+            && [ "$SPM_TEST_OUTCOME" = "success" ] \
+            && [ "$SPM_API_OUTCOME" = "success" ] \
+            && [ "$SPM_SKIP_AUDIT_OUTCOME" = "success" ]; then
+            swiftpm_result=success
+          else
+            swiftpm_result=failure
+          fi
+
+          {
+            echo "contracts_result=$contracts_result"
+            echo "app_result=$app_result"
+            echo "swiftpm_result=$swiftpm_result"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo '### macOS lane outcomes'
+            echo "- contracts (planned=$LANE_CONTRACTS): $contracts_result"
+            echo "- app (planned=$LANE_APP): $app_result"
+            echo "- swiftpm (planned=$LANE_SWIFTPM): $swiftpm_result"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail if any planned lane failed
+        if: always() && !cancelled()
+        env:
+          LANE_CONTRACTS: ${{ needs.plan.outputs.lane_contracts }}
+          LANE_APP: ${{ needs.plan.outputs.lane_app }}
+          LANE_SWIFTPM: ${{ needs.plan.outputs.lane_swiftpm }}
+          CONTRACTS_RESULT: ${{ steps.record_lanes.outputs.contracts_result }}
+          APP_RESULT: ${{ steps.record_lanes.outputs.app_result }}
+          SWIFTPM_RESULT: ${{ steps.record_lanes.outputs.swiftpm_result }}
+        run: |
+          set -eu
+          failures=0
+          check_lane() {
+            lane_name=$1
+            planned=$2
+            result=$3
+            if [ "$planned" = "true" ] && [ "$result" != "success" ]; then
+              echo "::error::planned lane '$lane_name' finished '$result'"
+              failures=$((failures + 1))
+            fi
+          }
+          check_lane contracts "$LANE_CONTRACTS" "$CONTRACTS_RESULT"
+          check_lane app "$LANE_APP" "$APP_RESULT"
+          check_lane swiftpm "$LANE_SWIFTPM" "$SWIFTPM_RESULT"
+          if [ "$failures" -gt 0 ]; then
+            exit 1
+          fi
 
   # The single required check for branch protection. It runs always, and it
   # fails when a planned lane failed, was cancelled, or was skipped despite
@@ -441,51 +624,79 @@ jobs:
   # protection.
   ci-required:
     name: CI required
-    needs: [plan, swiftpm, app, contracts]
+    needs: [plan, macos-lanes]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Evaluate lane results against the plan
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          MACOS_LANES_RESULT: ${{ needs.macos-lanes.result }}
+          LANE_SWIFTPM: ${{ needs.plan.outputs.lane_swiftpm }}
+          LANE_APP: ${{ needs.plan.outputs.lane_app }}
+          LANE_CONTRACTS: ${{ needs.plan.outputs.lane_contracts }}
+          SWIFTPM_OUT: ${{ needs.macos-lanes.outputs.swiftpm_result }}
+          APP_OUT: ${{ needs.macos-lanes.outputs.app_result }}
+          CONTRACTS_OUT: ${{ needs.macos-lanes.outputs.contracts_result }}
         run: |
           set -u
           failures=0
           check() {
             lane_name=$1
             planned=$2
-            result=$3
+            recorded=$3
             if [ "$planned" = "true" ]; then
+              result=${recorded:-$MACOS_LANES_RESULT}
               if [ "$result" != "success" ]; then
                 echo "::error::planned lane '$lane_name' finished '$result'"
                 failures=$((failures + 1))
               fi
-            else
-              if [ "$result" != "skipped" ] && [ "$result" != "success" ]; then
-                echo "::error::unplanned lane '$lane_name' finished '$result'"
+            elif [ -n "$recorded" ]; then
+              if [ "$recorded" != "skipped" ] && [ "$recorded" != "success" ]; then
+                echo "::error::unplanned lane '$lane_name' finished '$recorded'"
                 failures=$((failures + 1))
               fi
             fi
           }
-          if [ "${{ needs.plan.result }}" != "success" ]; then
-            echo "::error::lane planner failed"
+          if [ "$PLAN_RESULT" != "success" ]; then
+            echo "::error::lane planner failed ($PLAN_RESULT)"
             failures=$((failures + 1))
           fi
-          check swiftpm "${{ needs.plan.outputs.lane_swiftpm }}" "${{ needs.swiftpm.result }}"
-          check app "${{ needs.plan.outputs.lane_app }}" "${{ needs.app.result }}"
-          check contracts "${{ needs.plan.outputs.lane_contracts }}" "${{ needs.contracts.result }}"
+          any_macos=false
+          if [ "$LANE_SWIFTPM" = "true" ] || [ "$LANE_APP" = "true" ] || [ "$LANE_CONTRACTS" = "true" ]; then
+            any_macos=true
+          fi
+          if [ "$any_macos" = "true" ]; then
+            if [ "$MACOS_LANES_RESULT" != "success" ]; then
+              echo "::error::macos-lanes job finished '$MACOS_LANES_RESULT'"
+              failures=$((failures + 1))
+            fi
+          else
+            if [ "$MACOS_LANES_RESULT" != "skipped" ] && [ "$MACOS_LANES_RESULT" != "success" ]; then
+              echo "::error::unplanned macos-lanes job finished '$MACOS_LANES_RESULT'"
+              failures=$((failures + 1))
+            fi
+          fi
+          check swiftpm "$LANE_SWIFTPM" "$SWIFTPM_OUT"
+          check app "$LANE_APP" "$APP_OUT"
+          check contracts "$LANE_CONTRACTS" "$CONTRACTS_OUT"
           if [ "$failures" -gt 0 ]; then
             exit 1
           fi
           echo 'All planned lanes succeeded.'
 
   # Real-parser, real-fixture medium benchmark. Nightly or manual only, never
-  # a merge gate. Hosted runners start with neither the gitignored parser nor
-  # the 265 MB fixture, so this lane restores exact-key caches or downloads
-  # both approved inputs. Every restored or downloaded input is verified before
-  # use; a missing or drifted input remains a red run, never a fake green.
+  # a merge gate. Serialized after ci-required so scheduled runs use at most one
+  # macOS arm64 runner at a time. Hosted runners start with neither the
+  # gitignored parser nor the 265 MB fixture, so this lane restores exact-key
+  # caches or downloads both approved inputs. Every restored or downloaded input
+  # is verified before use; a missing or drifted input remains a red run, never
+  # a fake green.
   benchmark-slow:
     name: Medium benchmark (slow lane)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: [ci-required]
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
     runs-on: xcode-27
     timeout-minutes: 120
     steps:
@@ -586,7 +797,7 @@ jobs:
   # pull requests.
   scheduled-failure-alert:
     name: Alert on scheduled failure
-    needs: [plan, swiftpm, app, contracts, benchmark-slow, ci-required]
+    needs: [plan, macos-lanes, ci-required, benchmark-slow]
     if: always() && github.event_name == 'schedule' && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -603,9 +814,10 @@ jobs:
           ALERT_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ALERT_HEAD_SHA: ${{ github.sha }}
           ALERT_PLAN: ${{ needs.plan.result }}
-          ALERT_SWIFTPM: ${{ needs.swiftpm.result }}
-          ALERT_APP: ${{ needs.app.result }}
-          ALERT_CONTRACTS: ${{ needs.contracts.result }}
+          ALERT_MACOS_LANES: ${{ needs.macos-lanes.result }}
+          ALERT_SWIFTPM: ${{ needs.macos-lanes.outputs.swiftpm_result }}
+          ALERT_APP: ${{ needs.macos-lanes.outputs.app_result }}
+          ALERT_CONTRACTS: ${{ needs.macos-lanes.outputs.contracts_result }}
           ALERT_BENCHMARK: ${{ needs.benchmark-slow.result }}
           ALERT_REQUIRED: ${{ needs.ci-required.result }}
           ALERT_LANE_SWIFTPM: ${{ needs.plan.outputs.lane_swiftpm }}
@@ -634,9 +846,9 @@ jobs:
             esac
           }
           consider "$ALERT_PLAN" true plan
-          consider "$ALERT_SWIFTPM" "$ALERT_LANE_SWIFTPM" swiftpm
-          consider "$ALERT_APP" "$ALERT_LANE_APP" app
-          consider "$ALERT_CONTRACTS" "$ALERT_LANE_CONTRACTS" contracts
+          consider "${ALERT_SWIFTPM:-$ALERT_MACOS_LANES}" "$ALERT_LANE_SWIFTPM" swiftpm
+          consider "${ALERT_APP:-$ALERT_MACOS_LANES}" "$ALERT_LANE_APP" app
+          consider "${ALERT_CONTRACTS:-$ALERT_MACOS_LANES}" "$ALERT_LANE_CONTRACTS" contracts
           case "$ALERT_BENCHMARK" in
             success) ;;
             *) add benchmark-slow ;;
