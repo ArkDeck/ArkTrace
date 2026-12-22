@@ -17,9 +17,12 @@ name: CI
 #                unresolvable base select every lane), runs the planner's own
 #                unit tests, and runs static architecture lint unconditionally.
 #   macos-lanes - single xcode-27 runner that executes only the planned fast
-#                macOS lanes (`contracts`, `app`, `swiftpm`) sequentially so
-#                runs never burst multiple concurrent macOS arm64 runner
-#                requests or depend on the congested `macos-26` pool:
+#                macOS lanes (`contracts`, `app`, `swiftpm`) sequentially, and
+#                on nightly/manual runs continues on that same runner with the
+#                real-parser medium benchmark after all fast lanes and cache
+#                saves have completed. Running every macOS step on one runner
+#                keeps peak and total macOS arm64 demand at 1 per run and avoids
+#                the congested `macos-26` pool:
 #                  * contracts - offline release gates (licenses, TraceStreamer
 #                    lock, ArkDeck and API contracts, palette measurements,
 #                    phase6 evidence, distribution and planner tests).
@@ -29,13 +32,12 @@ name: CI
 #                  * swiftpm - build (warnings are failures) + full test suite
 #                    + API baseline + skip audit.
 #   ci-required- the single stable check for branch protection. It fails when
-#                any planned lane failed or was skipped, so skipped jobs can
-#                never drift past protection.
-#   benchmark-slow - nightly/manual only; runs after ci-required so it never
-#                competes with the fast lanes for a macOS arm64 runner. Restores
-#                or downloads the approved parser asset, fetches the locked
-#                medium fixture, and fails closed on any identity drift. Never
-#                a merge gate.
+#                any planned fast lane failed or was skipped, so skipped jobs
+#                can never drift past protection. Never gated on benchmark-slow.
+#   benchmark-slow - nightly/manual only; lightweight Linux status gate for the
+#                medium benchmark steps executed at the end of macos-lanes.
+#                Fails closed on parser/fixture/benchmark drift while staying
+#                outside CI required. Never a merge gate.
 #   scheduled-failure-alert - scheduled runs only. Opens or updates one
 #                tracking issue when a lane fails, and closes it after a
 #                later scheduled run is green. Never a merge gate.
@@ -138,26 +140,29 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Runs all planned fast macOS lanes on a single xcode-27 runner.
-  # GitHub-hosted macOS arm64 runners have strict concurrency and capacity
-  # ceilings; bursting separate swiftpm, app, contracts, and benchmark jobs in
-  # parallel repeatedly triggered 15-minute runner acquisition abandonments
-  # (especially on the general-purpose macos-26 pool). Consolidating the fast
-  # lanes into one runner keeps peak macOS demand at 1 while preserving
-  # per-lane planning, independent diagnostics, and fail-closed verification.
+  # Runs all planned fast macOS lanes — and on schedule/workflow_dispatch, the
+  # slow medium benchmark after fast lanes and cache saves finish — on a single
+  # xcode-27 runner. GitHub-hosted macOS arm64 runners have strict capacity
+  # constraints and ~15-minute acquisition timeouts; consolidating all macOS
+  # work into one runner keeps macOS runner acquisition count at 1 per run
+  # while keeping the fast lanes parser-absent and decoupled from the slow
+  # benchmark verdict.
   macos-lanes:
     name: macOS verification lanes
     needs: plan
     if: >-
       needs.plan.outputs.lane_swiftpm == 'true' ||
       needs.plan.outputs.lane_app == 'true' ||
-      needs.plan.outputs.lane_contracts == 'true'
+      needs.plan.outputs.lane_contracts == 'true' ||
+      github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 120
     outputs:
       contracts_result: ${{ steps.record_lanes.outputs.contracts_result }}
       app_result: ${{ steps.record_lanes.outputs.app_result }}
       swiftpm_result: ${{ steps.record_lanes.outputs.swiftpm_result }}
+      benchmark_result: ${{ steps.record_lanes.outputs.benchmark_result }}
     steps:
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -194,7 +199,9 @@ jobs:
           always() && !cancelled() &&
           steps.checkout.outcome == 'success' &&
           (needs.plan.outputs.lane_app == 'true' ||
-           needs.plan.outputs.lane_swiftpm == 'true')
+           needs.plan.outputs.lane_swiftpm == 'true' ||
+           github.event_name == 'schedule' ||
+           github.event_name == 'workflow_dispatch')
         continue-on-error: true
         run: |
           if [ ! -d "$PINNED_DEVELOPER_DIR" ]; then
@@ -515,10 +522,137 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # --- Medium benchmark (slow lane, schedule / workflow_dispatch only) ---
+      # Runs strictly after all fast lanes and their cache saves have finished
+      # so fast lanes continue proving parser-absent behavior and fast-lane
+      # caches can never capture the gitignored TraceStreamer binary. Every
+      # step uses continue-on-error so a benchmark failure never fails
+      # `CI required`; the `benchmark-slow` gate job enforces the outcome.
+
+      # This cache is scoped to the complete committed provenance manifest and
+      # every recipe input. A restored binary still has to pass the manifest
+      # SHA check below before it can execute.
+      - name: Restore pinned parser cache
+        id: parser-cache
+        if: >-
+          always() && !cancelled() &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          steps.pin_xcode.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: third_party/trace-streamer/macx/trace_streamer
+          key: trace-streamer-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('third_party/trace-streamer/macx/manifest.json', 'third_party/trace-streamer/source-lock.json', 'third_party/trace-streamer/patches/**', 'hack/build_trace_streamer.sh', 'hack/phase3_shell_safety.sh') }}
+
+      - name: Download a missing approved parser
+        id: bench_download
+        if: >-
+          always() && !cancelled() &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          steps.pin_xcode.outcome == 'success' &&
+          steps.parser-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          parser=third_party/trace-streamer/macx/trace_streamer
+          partial=$(mktemp "$RUNNER_TEMP/trace-streamer.XXXXXX")
+          trap 'rm -f -- "$partial"' EXIT HUP INT TERM
+          asset="https://github.com/ArkDeck/ArkTrace/releases/download/$TRACE_STREAMER_RELEASE_TAG/trace_streamer-macos-arm64"
+          curl --proto '=https' --tlsv1.2 --location --fail --silent \
+            --show-error --retry 3 --retry-all-errors \
+            --output "$partial" "$asset"
+          expected=$(jq -er '.binarySHA256' third_party/trace-streamer/macx/manifest.json)
+          actual=$(shasum -a 256 "$partial" | awk '{print $1}')
+          [ "$actual" = "$expected" ] || {
+            echo '::error::downloaded TraceStreamer asset differs from the committed manifest'
+            exit 1
+          }
+          chmod 755 "$partial"
+          mv -f "$partial" "$parser"
+          trap - EXIT HUP INT TERM
+
+      - name: Require the pinned parser (fail closed, no fake pass)
+        id: bench_parser
+        if: >-
+          always() && !cancelled() &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          steps.pin_xcode.outcome == 'success'
+        continue-on-error: true
+        run: |
+          parser=third_party/trace-streamer/macx/trace_streamer
+          if [ ! -x "$parser" ]; then
+            echo '::error::parser cache restore/download did not produce an executable pinned TraceStreamer; refusing to record a benchmark without the real parser'
+            exit 1
+          fi
+          expected=$(jq -er '.binarySHA256' third_party/trace-streamer/macx/manifest.json)
+          actual=$(shasum -a 256 "$parser" | awk '{print $1}')
+          [ "$actual" = "$expected" ] || { echo '::error::parser bytes drifted from the manifest'; exit 1; }
+
+      - name: Save pinned parser cache
+        if: >-
+          always() && !cancelled() &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          steps.bench_parser.outcome == 'success' &&
+          steps.parser-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: third_party/trace-streamer/macx/trace_streamer
+          key: ${{ steps.parser-cache.outputs.cache-primary-key }}
+
+      # Cache only the verified fixture and its ownership marker, not the
+      # temporary upstream checkout used to acquire it on a cold runner.
+      - name: Restore locked medium fixture cache
+        id: fixture-cache
+        if: >-
+          always() && !cancelled() &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          steps.bench_parser.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .build/phase3-fixtures/.arktrace-phase3-fixtures-v1
+            .build/phase3-fixtures/pbreader.htrace
+          key: phase3-medium-fixture-${{ hashFiles('test/fixtures/phase3-performance-fixtures.json') }}
+
+      - name: Fetch and verify locked medium fixture
+        id: bench_fixture
+        if: >-
+          always() && !cancelled() &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          steps.bench_parser.outcome == 'success'
+        continue-on-error: true
+        run: hack/fetch_phase3_fixtures.sh
+
+      - name: Save locked medium fixture cache
+        if: >-
+          always() && !cancelled() &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          steps.bench_fixture.outcome == 'success' &&
+          steps.fixture-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .build/phase3-fixtures/.arktrace-phase3-fixtures-v1
+            .build/phase3-fixtures/pbreader.htrace
+          key: ${{ steps.fixture-cache.outputs.cache-primary-key }}
+
+      - name: Run medium benchmark
+        id: bench_run
+        if: >-
+          always() && !cancelled() &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          steps.bench_parser.outcome == 'success' &&
+          steps.bench_fixture.outcome == 'success'
+        continue-on-error: true
+        run: hack/benchmark.sh phase4 medium
+
       - name: Record lane outcomes
         id: record_lanes
         if: always()
         env:
+          EVENT_NAME: ${{ github.event_name }}
           LANE_CONTRACTS: ${{ needs.plan.outputs.lane_contracts }}
           LANE_APP: ${{ needs.plan.outputs.lane_app }}
           LANE_SWIFTPM: ${{ needs.plan.outputs.lane_swiftpm }}
@@ -534,6 +668,9 @@ jobs:
           SPM_TEST_OUTCOME: ${{ steps.spm_test.outcome }}
           SPM_API_OUTCOME: ${{ steps.spm_api_baseline.outcome }}
           SPM_SKIP_AUDIT_OUTCOME: ${{ steps.spm_skip_audit.outcome }}
+          BENCH_PARSER_OUTCOME: ${{ steps.bench_parser.outcome }}
+          BENCH_FIXTURE_OUTCOME: ${{ steps.bench_fixture.outcome }}
+          BENCH_RUN_OUTCOME: ${{ steps.bench_run.outcome }}
         run: |
           set -eu
           if [ "$LANE_CONTRACTS" != "true" ]; then
@@ -577,10 +714,23 @@ jobs:
             swiftpm_result=failure
           fi
 
+          if [ "$EVENT_NAME" != "schedule" ] && [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+            benchmark_result=skipped
+          elif [ "$CHECKOUT_OUTCOME" = "success" ] \
+            && [ "$PIN_XCODE_OUTCOME" = "success" ] \
+            && [ "$BENCH_PARSER_OUTCOME" = "success" ] \
+            && [ "$BENCH_FIXTURE_OUTCOME" = "success" ] \
+            && [ "$BENCH_RUN_OUTCOME" = "success" ]; then
+            benchmark_result=success
+          else
+            benchmark_result=failure
+          fi
+
           {
             echo "contracts_result=$contracts_result"
             echo "app_result=$app_result"
             echo "swiftpm_result=$swiftpm_result"
+            echo "benchmark_result=$benchmark_result"
           } >> "$GITHUB_OUTPUT"
 
           {
@@ -588,6 +738,7 @@ jobs:
             echo "- contracts (planned=$LANE_CONTRACTS): $contracts_result"
             echo "- app (planned=$LANE_APP): $app_result"
             echo "- swiftpm (planned=$LANE_SWIFTPM): $swiftpm_result"
+            echo "- benchmark-slow (event=$EVENT_NAME): $benchmark_result"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fail if any planned lane failed
@@ -686,110 +837,30 @@ jobs:
           fi
           echo 'All planned lanes succeeded.'
 
-  # Real-parser, real-fixture medium benchmark. Nightly or manual only, never
-  # a merge gate. Serialized after ci-required so scheduled runs use at most one
-  # macOS arm64 runner at a time. Hosted runners start with neither the
-  # gitignored parser nor the 265 MB fixture, so this lane restores exact-key
-  # caches or downloads both approved inputs. Every restored or downloaded input
-  # is verified before use; a missing or drifted input remains a red run, never
-  # a fake green.
+  # Lightweight Linux gate for the real-parser, real-fixture medium benchmark
+  # executed at the end of macos-lanes on schedule and workflow_dispatch runs.
+  # Keeping the verdict in a separate job ensures CI required stays green when
+  # only the slow benchmark regresses, without requiring a second macOS arm64
+  # runner acquisition. Never a merge gate.
   benchmark-slow:
     name: Medium benchmark (slow lane)
-    needs: [ci-required]
+    needs: [macos-lanes]
     if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
-    runs-on: xcode-27
-    timeout-minutes: 120
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          lfs: true
-
-      - name: Pin Xcode 27.0 (fail closed)
+      - name: Evaluate medium benchmark outcome
+        env:
+          MACOS_LANES_RESULT: ${{ needs.macos-lanes.result }}
+          BENCHMARK_OUT: ${{ needs.macos-lanes.outputs.benchmark_result }}
         run: |
-          if [ ! -d "$PINNED_DEVELOPER_DIR" ]; then
-            echo "::error::pinned toolchain $PINNED_DEVELOPER_DIR is absent on this runner"
+          set -u
+          result=${BENCHMARK_OUT:-$MACOS_LANES_RESULT}
+          if [ "$result" != "success" ]; then
+            echo "::error::medium benchmark (slow lane) finished '$result'"
             exit 1
           fi
-          echo "DEVELOPER_DIR=$PINNED_DEVELOPER_DIR" >> "$GITHUB_ENV"
-
-      # This cache is scoped to the complete committed provenance manifest and
-      # every recipe input. It is used only by the slow lane; the fast jobs keep
-      # proving their parser-absent behavior. A restored binary still has to
-      # pass the manifest SHA check below before it can execute.
-      - name: Restore pinned parser cache
-        id: parser-cache
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: third_party/trace-streamer/macx/trace_streamer
-          key: trace-streamer-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('third_party/trace-streamer/macx/manifest.json', 'third_party/trace-streamer/source-lock.json', 'third_party/trace-streamer/patches/**', 'hack/build_trace_streamer.sh', 'hack/phase3_shell_safety.sh') }}
-
-      - name: Download a missing approved parser
-        if: steps.parser-cache.outputs.cache-hit != 'true'
-        run: |
-          parser=third_party/trace-streamer/macx/trace_streamer
-          partial=$(mktemp "$RUNNER_TEMP/trace-streamer.XXXXXX")
-          trap 'rm -f -- "$partial"' EXIT HUP INT TERM
-          asset="https://github.com/ArkDeck/ArkTrace/releases/download/$TRACE_STREAMER_RELEASE_TAG/trace_streamer-macos-arm64"
-          curl --proto '=https' --tlsv1.2 --location --fail --silent \
-            --show-error --retry 3 --retry-all-errors \
-            --output "$partial" "$asset"
-          expected=$(jq -er '.binarySHA256' third_party/trace-streamer/macx/manifest.json)
-          actual=$(shasum -a 256 "$partial" | awk '{print $1}')
-          [ "$actual" = "$expected" ] || {
-            echo '::error::downloaded TraceStreamer asset differs from the committed manifest'
-            exit 1
-          }
-          chmod 755 "$partial"
-          mv -f "$partial" "$parser"
-          trap - EXIT HUP INT TERM
-
-      - name: Require the pinned parser (fail closed, no fake pass)
-        run: |
-          parser=third_party/trace-streamer/macx/trace_streamer
-          if [ ! -x "$parser" ]; then
-            echo '::error::parser cache restore/download did not produce an executable pinned TraceStreamer; refusing to record a benchmark without the real parser'
-            exit 1
-          fi
-          expected=$(jq -er '.binarySHA256' third_party/trace-streamer/macx/manifest.json)
-          actual=$(shasum -a 256 "$parser" | awk '{print $1}')
-          [ "$actual" = "$expected" ] || { echo '::error::parser bytes drifted from the manifest'; exit 1; }
-
-      - name: Save pinned parser cache
-        if: steps.parser-cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: third_party/trace-streamer/macx/trace_streamer
-          key: ${{ steps.parser-cache.outputs.cache-primary-key }}
-
-      # Cache only the verified fixture and its ownership marker, not the
-      # temporary upstream checkout used to acquire it on a cold runner.
-      - name: Restore locked medium fixture cache
-        id: fixture-cache
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .build/phase3-fixtures/.arktrace-phase3-fixtures-v1
-            .build/phase3-fixtures/pbreader.htrace
-          key: phase3-medium-fixture-${{ hashFiles('test/fixtures/phase3-performance-fixtures.json') }}
-
-      - name: Fetch and verify locked medium fixture
-        run: hack/fetch_phase3_fixtures.sh
-
-      - name: Save locked medium fixture cache
-        if: steps.fixture-cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .build/phase3-fixtures/.arktrace-phase3-fixtures-v1
-            .build/phase3-fixtures/pbreader.htrace
-          key: ${{ steps.fixture-cache.outputs.cache-primary-key }}
-
-      - name: Run medium benchmark
-        run: hack/benchmark.sh phase4 medium
+          echo 'Medium benchmark (slow lane) succeeded.'
 
   # Scheduled runs can fail in benchmark-slow while CI required stays green,
   # because that lane is not a merge gate. This job is the alert for that
